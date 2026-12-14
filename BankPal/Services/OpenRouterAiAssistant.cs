@@ -1,0 +1,147 @@
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace BankPal.Services;
+
+public partial class OpenRouterAiAssistant(IConfiguration config, ILogger<OpenRouterAiAssistant> logger) : IAiAssistant
+{
+    private const string SystemPrompt = """
+        You are an AI assistant helping a bank support agent at BankPal.
+        Analyze the following customer support ticket and respond with ONLY valid JSON in this exact format:
+        {
+          "summary": "2-3 sentence summary of the customer's issue",
+          "sentiment": "one of: positive, negative, neutral, frustrated",
+          "suggestedReply": "a professional reply the agent can send to the customer",
+          "nextBestActions": ["action 1", "action 2", "action 3"]
+        }
+        Rules:
+        - Be professional and empathetic.
+        - Do not invent bank policies or product details.
+        - Do not include any personal information in your response.
+        - Focus on resolving the customer's issue efficiently.
+        Respond with ONLY the JSON object, no markdown formatting.
+        """;
+
+    public async Task<AiInsightResult> AnalyzeTicketAsync(string ticketSubject, IEnumerable<TicketMessageDto> messages)
+    {
+        var model = config["OpenRouter:Model"] ?? "meta-llama/llama-3.1-8b-instruct:free";
+        var apiKey = config["OpenRouter:ApiKey"] ?? string.Empty;
+
+        var history = string.Join("\n\n", messages.Select(m =>
+            $"[{m.SenderRole}] ({m.SentAt:yyyy-MM-dd HH:mm}): {MaskPii(m.Content)}"));
+        var userContent = $"Ticket subject: {MaskPii(ticketSubject)}\n\nConversation:\n{history}";
+
+        return await CallWithRetry(apiKey, model, userContent, 0);
+    }
+
+    private async Task<AiInsightResult> CallWithRetry(string apiKey, string model, string userContent, int attempt)
+    {
+        try
+        {
+            using var http = new HttpClient();
+            http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+            http.DefaultRequestHeaders.Add("HTTP-Referer", "https://bankpal.azurewebsites.net");
+
+            var body = JsonSerializer.Serialize(new
+            {
+                model,
+                messages = new[]
+                {
+                    new { role = "system", content = SystemPrompt },
+                    new { role = "user", content = userContent }
+                },
+                temperature = 0.3,
+                max_tokens = 1024
+            });
+
+            var response = await http.PostAsync(
+                "https://openrouter.ai/api/v1/chat/completions",
+                new StringContent(body, Encoding.UTF8, "application/json"));
+
+            if (!response.IsSuccessStatusCode)
+            {
+                logger.LogWarning("OpenRouter returned {Status}", response.StatusCode);
+                if (attempt == 0) return await CallWithRetry(apiKey, model, userContent, 1);
+                return Fallback(model);
+            }
+
+            var json = await response.Content.ReadAsStringAsync();
+            var doc = JsonDocument.Parse(json);
+            var content = doc.RootElement
+                .GetProperty("choices")[0]
+                .GetProperty("message")
+                .GetProperty("content")
+                .GetString() ?? string.Empty;
+
+            return ParseInsight(content, model) ?? (attempt == 0
+                ? await CallWithRetry(apiKey, model, userContent, 1)
+                : Fallback(model));
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "AI call failed on attempt {Attempt}", attempt);
+            if (attempt == 0) return await CallWithRetry(apiKey, model, userContent, 1);
+            return Fallback(model);
+        }
+    }
+
+    private static AiInsightResult? ParseInsight(string content, string model)
+    {
+        // Try direct parse
+        var result = TryDeserialize(content, model);
+        if (result != null) return result;
+
+        // Try extracting from markdown code fence
+        var match = JsonFenceRegex().Match(content);
+        if (match.Success) return TryDeserialize(match.Groups[1].Value, model);
+
+        return null;
+    }
+
+    private static AiInsightResult? TryDeserialize(string json, string model)
+    {
+        try
+        {
+            var opts = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+            var raw = JsonSerializer.Deserialize<AiInsightRaw>(json.Trim(), opts);
+            if (raw == null) return null;
+            return new AiInsightResult(
+                raw.Summary ?? string.Empty,
+                raw.Sentiment ?? "unknown",
+                raw.SuggestedReply ?? string.Empty,
+                raw.NextBestActions ?? [],
+                model);
+        }
+        catch { return null; }
+    }
+
+    private static AiInsightResult Fallback(string model) =>
+        new("AI analysis is currently unavailable.", "unknown", string.Empty, [], model);
+
+    private static string MaskPii(string text)
+    {
+        text = EmailRegex().Replace(text, "[REDACTED_EMAIL]");
+        text = PhoneRegex().Replace(text, "[REDACTED_PHONE]");
+        text = PanRegex().Replace(text, "[REDACTED_PAN]");
+        text = AadhaarRegex().Replace(text, "[REDACTED_AADHAAR]");
+        text = AccountRegex().Replace(text, "[REDACTED_ACCOUNT]");
+        return text;
+    }
+
+    [GeneratedRegex(@"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}")]
+    private static partial Regex EmailRegex();
+    [GeneratedRegex(@"\b[6-9]\d{9}\b")]
+    private static partial Regex PhoneRegex();
+    [GeneratedRegex(@"\b[A-Z]{5}[0-9]{4}[A-Z]\b")]
+    private static partial Regex PanRegex();
+    [GeneratedRegex(@"\b\d{4}\s?\d{4}\s?\d{4}\b")]
+    private static partial Regex AadhaarRegex();
+    [GeneratedRegex(@"(?i)account\s*[:#]?\s*\d{6,}")]
+    private static partial Regex AccountRegex();
+    [GeneratedRegex(@"```json\s*([\s\S]*?)```")]
+    private static partial Regex JsonFenceRegex();
+
+    private record AiInsightRaw(string? Summary, string? Sentiment, string? SuggestedReply, List<string>? NextBestActions);
+}

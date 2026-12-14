@@ -1,0 +1,74 @@
+﻿@page "/"
+
+<PageTitle>BankPal - Your Trusted Banking Partner</PageTitle>
+
+<div class="container py-5">
+    <div class="text-center mb-5">
+        <h1 class="display-4">🏦 Welcome to BankPal</h1>
+        <p class="lead text-muted">Your trusted digital banking partner. Apply for products, track applications, and get instant support.</p>
+    </div>
+
+    <AuthorizeView>
+        <Authorized>
+            <div class="alert alert-success text-center">
+                <strong>Welcome back, @context.User.Identity?.Name!</strong>
+                <AuthorizeView Roles="Customer" Context="customerCtx">
+                    Use the menu to view your products, applications, and support tickets.
+                </AuthorizeView>
+                <AuthorizeView Roles="Agent" Context="agentCtx">
+                    Head to the Ticket Queue to assist customers.
+                </AuthorizeView>
+                <AuthorizeView Roles="Admin" Context="adminCtx">
+                    Manage applications and users from the admin menu.
+                </AuthorizeView>
+            </div>
+        </Authorized>
+        <NotAuthorized>
+            <div class="row justify-content-center g-4 mb-5">
+                <div class="col-md-4">
+                    <div class="card h-100 shadow-sm">
+                        <div class="card-body text-center">
+                            <div class="fs-1">💳</div>
+                            <h5 class="card-title">Banking Products</h5>
+                            <p class="card-text">Savings accounts, personal loans, and credit cards tailored for you.</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card h-100 shadow-sm">
+                        <div class="card-body text-center">
+                            <div class="fs-1">📄</div>
+                            <h5 class="card-title">Easy Applications</h5>
+                            <p class="card-text">Apply online and track your application status in real time.</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card h-100 shadow-sm">
+                        <div class="card-body text-center">
+                            <div class="fs-1">🤖</div>
+                            <h5 class="card-title">AI-Powered Support</h5>
+                            <p class="card-text">Our support agents use AI insights to resolve your issues faster.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="text-center">
+                <a href="/Account/Register" class="btn btn-primary btn-lg me-3">Get Started</a>
+                <a href="/Account/Login" class="btn btn-outline-secondary btn-lg">Sign In</a>
+            </div>
+        </NotAuthorized>
+    </AuthorizeView>
+</div>
+
+<div class="container-fluid bg-light py-4 mt-5">
+    <div class="container text-center">
+        <p class="text-muted mb-0">
+            <strong>Demo credentials:</strong>
+            Customer: <code>customer@bankpal.demo</code> |
+            Agent: <code>agent@bankpal.demo</code> |
+            Admin: <code>admin@bankpal.demo</code> |
+            Password: <code>Demo@12345</code>
+        </p>
+    </div>
+</div>

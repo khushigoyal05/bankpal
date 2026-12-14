@@ -1,0 +1,130 @@
+using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using BankPal.Components;
+using BankPal.Components.Account;
+using BankPal.Data;
+using BankPal.Seed;
+using BankPal.Services;
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddRazorComponents()
+    .AddInteractiveServerComponents();
+
+builder.Services.AddCascadingAuthenticationState();
+builder.Services.AddScoped<IdentityUserAccessor>();
+builder.Services.AddScoped<IdentityRedirectManager>();
+builder.Services.AddScoped<AuthenticationStateProvider, IdentityRevalidatingAuthenticationStateProvider>();
+
+builder.Services.AddAuthentication(options =>
+    {
+        options.DefaultScheme = IdentityConstants.ApplicationScheme;
+        options.DefaultSignInScheme = IdentityConstants.ExternalScheme;
+    })
+    .AddIdentityCookies();
+
+var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
+    ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found.");
+builder.Services.AddDbContext<ApplicationDbContext>(options =>
+    options.UseSqlite(connectionString));
+builder.Services.AddDatabaseDeveloperPageExceptionFilter();
+
+builder.Services.AddIdentityCore<ApplicationUser>(options =>
+    {
+        options.SignIn.RequireConfirmedAccount = false; // simplify for demo
+        options.Password.RequireDigit = true;
+        options.Password.RequiredLength = 8;
+        options.Password.RequireNonAlphanumeric = true;
+        options.Password.RequireUppercase = true;
+        options.Lockout.MaxFailedAccessAttempts = 5;
+        options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
+    })
+    .AddRoles<IdentityRole>()
+    .AddEntityFrameworkStores<ApplicationDbContext>()
+    .AddSignInManager()
+    .AddDefaultTokenProviders();
+
+builder.Services.AddSingleton<IEmailSender<ApplicationUser>, IdentityNoOpEmailSender>();
+
+// App services
+builder.Services.AddScoped<NotificationService>();
+builder.Services.AddScoped<IAiAssistant, OpenRouterAiAssistant>();
+
+if (builder.Environment.IsDevelopment())
+    builder.Services.AddScoped<IFileStore, LocalFileStore>();
+else
+    builder.Services.AddScoped<IFileStore, AzureBlobFileStore>();
+
+// Rate limiting
+builder.Services.AddMemoryCache();
+
+// HttpClient for OpenRouter
+builder.Services.AddHttpClient();
+
+var app = builder.Build();
+
+if (app.Environment.IsDevelopment())
+{
+    app.UseMigrationsEndPoint();
+}
+else
+{
+    app.UseExceptionHandler("/Error", createScopeForErrors: true);
+    app.UseHsts();
+}
+
+app.UseHttpsRedirection();
+app.UseStaticFiles();
+app.UseAntiforgery();
+
+// File download endpoint (checks auth and logs access)
+app.MapGet("/api/files/download", async (
+    string key,
+    IFileStore fileStore,
+    ApplicationDbContext db,
+    Microsoft.AspNetCore.Http.HttpContext ctx) =>
+{
+    if (!ctx.User.Identity?.IsAuthenticated ?? true)
+        return Results.Unauthorized();
+
+    var userId = ctx.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+    if (string.IsNullOrEmpty(userId)) return Results.Unauthorized();
+
+    // Find the KYC document and check ownership
+    var doc = await db.KycDocuments
+        .Include(d => d.CustomerProfile)
+        .FirstOrDefaultAsync(d => d.StorageKey == key);
+
+    if (doc == null) return Results.NotFound();
+
+    var isAdmin = ctx.User.IsInRole("Admin");
+    if (!isAdmin && doc.CustomerProfile.UserId != userId)
+        return Results.Forbid();
+
+    // Audit log
+    db.AuditLogs.Add(new BankPal.Models.AuditLog
+    {
+        UserId = userId,
+        Action = "KycAccessed",
+        EntityType = "KycDocument",
+        EntityId = doc.Id.ToString(),
+        Details = $"Downloaded {doc.FileName}"
+    });
+    await db.SaveChangesAsync();
+
+    var stream = await fileStore.GetAsync(doc.Application?.Id.ToString() ?? "kyc", key);
+    if (stream == null) return Results.NotFound();
+
+    return Results.Stream(stream, doc.ContentType, doc.FileName);
+}).RequireAuthorization();
+
+app.MapRazorComponents<App>()
+    .AddInteractiveServerRenderMode();
+
+app.MapAdditionalIdentityEndpoints();
+
+// Seed data
+await SeedData.InitializeAsync(app.Services);
+
+app.Run();

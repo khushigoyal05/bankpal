@@ -1,0 +1,85 @@
+@page "/admin/users"
+@attribute [Authorize(Roles = "Admin")]
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Identity
+@using Microsoft.EntityFrameworkCore
+@using BankPal.Data
+@inject UserManager<ApplicationUser> UserManager
+
+<PageTitle>User Management - Admin</PageTitle>
+
+<div class="container py-4">
+    <h2>User Management</h2>
+
+    @if (message != null)
+    {
+        <div class="alert @(isError ? "alert-danger" : "alert-success")">@message</div>
+    }
+
+    <div class="table-responsive">
+        <table class="table table-hover">
+            <thead><tr><th>Name</th><th>Email</th><th>Roles</th><th>Actions</th></tr></thead>
+            <tbody>
+                @foreach (var u in users)
+                {
+                    <tr>
+                        <td>@u.User.FullName</td>
+                        <td>@u.User.Email</td>
+                        <td>@string.Join(", ", u.Roles)</td>
+                        <td>
+                            @foreach (var role in new[] { "Customer", "Agent", "Admin" })
+                            {
+                                @if (!u.Roles.Contains(role))
+                                {
+                                    <button class="btn btn-sm btn-outline-primary me-1" @onclick="() => AssignRole(u.User, role)">
+                                        Add @role
+                                    </button>
+                                }
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@code {
+    private List<UserWithRoles> users = [];
+    private string? message;
+    private bool isError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadUsers();
+    }
+
+    private async Task LoadUsers()
+    {
+        var allUsers = await UserManager.Users.ToListAsync();
+        users = [];
+        foreach (var user in allUsers)
+        {
+            var roles = await UserManager.GetRolesAsync(user);
+            users.Add(new UserWithRoles(user, roles.ToList()));
+        }
+    }
+
+    private async Task AssignRole(ApplicationUser user, string role)
+    {
+        var result = await UserManager.AddToRoleAsync(user, role);
+        if (result.Succeeded)
+        {
+            message = $"Role {role} assigned to {user.Email}.";
+            isError = false;
+            await LoadUsers();
+        }
+        else
+        {
+            message = string.Join(", ", result.Errors.Select(e => e.Description));
+            isError = true;
+        }
+    }
+
+    private record UserWithRoles(ApplicationUser User, List<string> Roles);
+}

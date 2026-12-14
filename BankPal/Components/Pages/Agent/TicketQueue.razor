@@ -1,0 +1,103 @@
+@page "/agent/tickets"
+@attribute [Authorize(Roles = "Agent,Admin")]
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@using BankPal.Data
+@using BankPal.Models
+@inject ApplicationDbContext Db
+@inject AuthenticationStateProvider AuthState
+
+<PageTitle>Ticket Queue</PageTitle>
+
+<div class="container py-4">
+    <h2>Support Ticket Queue</h2>
+
+    <div class="mb-3 d-flex gap-2">
+        <select class="form-select w-auto" @bind="filterStatus">
+            <option value="">All Statuses</option>
+            @foreach (var s in Enum.GetValues<TicketStatus>())
+            {
+                <option value="@s">@s</option>
+            }
+        </select>
+        <select class="form-select w-auto" @bind="filterPriority">
+            <option value="">All Priorities</option>
+            @foreach (var p in Enum.GetValues<TicketPriority>())
+            {
+                <option value="@p">@p</option>
+            }
+        </select>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-hover">
+            <thead><tr><th>ID</th><th>Subject</th><th>Status</th><th>Priority</th><th>Assigned</th><th>Created</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var t in FilteredTickets)
+                {
+                    <tr>
+                        <td>#@t.Id</td>
+                        <td>@t.Subject</td>
+                        <td><span class="badge @StatusBadge(t.Status)">@t.Status</span></td>
+                        <td><span class="badge @PriorityBadge(t.Priority)">@t.Priority</span></td>
+                        <td>@(t.AssignedAgentId != null ? "Assigned" : "Unassigned")</td>
+                        <td>@t.CreatedAt.ToString("dd MMM")</td>
+                        <td>
+                            <a href="/agent/tickets/@t.Id" class="btn btn-sm btn-outline-primary">View</a>
+                            @if (t.AssignedAgentId == null)
+                            {
+                                <button class="btn btn-sm btn-outline-success ms-1" @onclick="() => ClaimTicket(t)">Claim</button>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@code {
+    private List<SupportTicket> allTickets = [];
+    private string filterStatus = string.Empty;
+    private string filterPriority = string.Empty;
+    private string agentId = string.Empty;
+
+    private IEnumerable<SupportTicket> FilteredTickets => allTickets
+        .Where(t => string.IsNullOrEmpty(filterStatus) || t.Status.ToString() == filterStatus)
+        .Where(t => string.IsNullOrEmpty(filterPriority) || t.Priority.ToString() == filterPriority);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var auth = await AuthState.GetAuthenticationStateAsync();
+        agentId = auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? string.Empty;
+        allTickets = await Db.SupportTickets
+            .OrderByDescending(t => t.Priority)
+            .ThenByDescending(t => t.CreatedAt)
+            .ToListAsync();
+    }
+
+    private async Task ClaimTicket(SupportTicket ticket)
+    {
+        ticket.AssignedAgentId = agentId;
+        ticket.Status = TicketStatus.InProgress;
+        ticket.UpdatedAt = DateTime.UtcNow;
+        await Db.SaveChangesAsync();
+    }
+
+    private static string StatusBadge(TicketStatus s) => s switch
+    {
+        TicketStatus.Open => "bg-danger",
+        TicketStatus.InProgress => "bg-warning text-dark",
+        TicketStatus.Resolved => "bg-success",
+        TicketStatus.Closed => "bg-secondary",
+        _ => "bg-secondary"
+    };
+
+    private static string PriorityBadge(TicketPriority p) => p switch
+    {
+        TicketPriority.High => "bg-danger",
+        TicketPriority.Medium => "bg-warning text-dark",
+        TicketPriority.Low => "bg-info",
+        _ => "bg-secondary"
+    };
+}

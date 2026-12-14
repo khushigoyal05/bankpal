@@ -1,0 +1,84 @@
+@page "/customer/tickets/{Id:int}"
+@attribute [Authorize(Roles = "Customer")]
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@using BankPal.Data
+@using BankPal.Models
+@inject ApplicationDbContext Db
+@inject AuthenticationStateProvider AuthState
+
+<PageTitle>Ticket Detail</PageTitle>
+
+<div class="container py-4">
+    @if (ticket == null)
+    {
+        <div class="alert alert-danger">Ticket not found.</div>
+        return;
+    }
+
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2>@ticket.Subject</h2>
+        <span class="badge @StatusBadge(ticket.Status) fs-6">@ticket.Status</span>
+    </div>
+
+    <div class="card shadow-sm mb-4">
+        <div class="card-body" style="max-height:400px;overflow-y:auto">
+            @foreach (var msg in ticket.Messages.OrderBy(m => m.SentAt))
+            {
+                var isMe = msg.SenderId == userId;
+                <div class="d-flex @(isMe ? "justify-content-end" : "justify-content-start") mb-2">
+                    <div class="p-3 rounded @(isMe ? "bg-primary text-white" : "bg-light border")" style="max-width:70%">
+                        <div class="small mb-1">@(isMe ? "You" : "Support Agent") · @msg.SentAt.ToString("dd MMM HH:mm")</div>
+                        @msg.Content
+                    </div>
+                </div>
+            }
+        </div>
+        @if (ticket.Status != TicketStatus.Closed && ticket.Status != TicketStatus.Resolved)
+        {
+            <div class="card-footer">
+                <div class="input-group">
+                    <textarea class="form-control" @bind="replyText" rows="2" placeholder="Type your reply..."></textarea>
+                    <button class="btn btn-primary" @onclick="SendReply">Send</button>
+                </div>
+            </div>
+        }
+    </div>
+    <a href="/customer/tickets" class="btn btn-outline-secondary">← Back to Tickets</a>
+</div>
+
+@code {
+    [Parameter] public int Id { get; set; }
+    private SupportTicket? ticket;
+    private string replyText = string.Empty;
+    private string userId = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var auth = await AuthState.GetAuthenticationStateAsync();
+        userId = auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? string.Empty;
+        ticket = await Db.SupportTickets
+            .Include(t => t.Messages)
+            .FirstOrDefaultAsync(t => t.Id == Id && t.UserId == userId);
+    }
+
+    private async Task SendReply()
+    {
+        if (string.IsNullOrWhiteSpace(replyText) || ticket == null) return;
+        var msg = new TicketMessage { TicketId = Id, SenderId = userId, Content = replyText };
+        Db.TicketMessages.Add(msg);
+        ticket.UpdatedAt = DateTime.UtcNow;
+        await Db.SaveChangesAsync();
+        ticket.Messages.Add(msg);
+        replyText = string.Empty;
+    }
+
+    private static string StatusBadge(TicketStatus s) => s switch
+    {
+        TicketStatus.Open => "bg-danger",
+        TicketStatus.InProgress => "bg-warning text-dark",
+        TicketStatus.Resolved => "bg-success",
+        TicketStatus.Closed => "bg-secondary",
+        _ => "bg-secondary"
+    };
+}

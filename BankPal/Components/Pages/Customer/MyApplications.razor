@@ -1,0 +1,63 @@
+@page "/customer/applications"
+@attribute [Authorize(Roles = "Customer")]
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@using BankPal.Data
+@using BankPal.Models
+@inject ApplicationDbContext Db
+@inject AuthenticationStateProvider AuthState
+
+<PageTitle>My Applications</PageTitle>
+
+<div class="container py-4">
+    <h2>My Applications</h2>
+
+    @if (applications.Count == 0)
+    {
+        <div class="alert alert-info">No applications yet. <a href="/customer/products">Browse products</a> to get started.</div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-hover">
+                <thead>
+                    <tr>
+                        <th>Product</th>
+                        <th>Status</th>
+                        <th>Submitted</th>
+                        <th>Last Updated</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var app in applications)
+                    {
+                        <tr>
+                            <td>@app.Product.Name</td>
+                            <td><StatusBadge Status="app.Status" /></td>
+                            <td>@app.CreatedAt.ToString("dd MMM yyyy")</td>
+                            <td>@app.UpdatedAt.ToString("dd MMM yyyy")</td>
+                            <td><a href="/customer/applications/@app.Id" class="btn btn-sm btn-outline-primary">View</a></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private List<ProductApplication> applications = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        var auth = await AuthState.GetAuthenticationStateAsync();
+        var userId = auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? string.Empty;
+        applications = await Db.ProductApplications
+            .Include(a => a.Product)
+            .Include(a => a.CustomerProfile)
+            .Where(a => a.CustomerProfile.UserId == userId)
+            .OrderByDescending(a => a.CreatedAt)
+            .ToListAsync();
+    }
+}

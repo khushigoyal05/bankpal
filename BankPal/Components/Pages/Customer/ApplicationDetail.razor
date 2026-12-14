@@ -1,0 +1,204 @@
+@page "/customer/applications/{Id:int}"
+@attribute [Authorize(Roles = "Customer")]
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@using BankPal.Data
+@using BankPal.Models
+@using BankPal.Services
+@inject ApplicationDbContext Db
+@inject AuthenticationStateProvider AuthState
+@inject IFileStore FileStore
+
+<PageTitle>Application Detail</PageTitle>
+
+<div class="container py-4">
+    @if (application == null)
+    {
+        <div class="alert alert-danger">Application not found.</div>
+        return;
+    }
+
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2>@application.Product.Name Application</h2>
+        <StatusBadge Status="application.Status" />
+    </div>
+
+    @if (application.Notes != null)
+    {
+        <div class="alert alert-info"><strong>Admin notes:</strong> @application.Notes</div>
+    }
+
+    <div class="card shadow-sm mb-4">
+        <div class="card-header"><strong>KYC Documents</strong></div>
+        <div class="card-body">
+            @if (docs.Count == 0)
+            {
+                <p class="text-muted">No documents uploaded yet.</p>
+            }
+            else
+            {
+                <table class="table table-sm">
+                    <thead><tr><th>Type</th><th>File</th><th>Status</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var doc in docs)
+                        {
+                            <tr>
+                                <td>@doc.DocumentType</td>
+                                <td>@doc.FileName</td>
+                                <td><span class="badge @(doc.VerificationStatus == VerificationStatus.Verified ? "bg-success" : doc.VerificationStatus == VerificationStatus.Rejected ? "bg-danger" : "bg-warning text-dark")">@doc.VerificationStatus</span></td>
+                                <td><a href="@downloadUrls.GetValueOrDefault(doc.Id, "#")" target="_blank" class="btn btn-sm btn-outline-secondary">Download</a></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+
+            @if (application.Status == ApplicationStatus.Submitted || application.Status == ApplicationStatus.UnderReview)
+            {
+                <hr />
+                <h6>Upload a Document</h6>
+                @if (uploadMessage != null)
+                {
+                    <div class="alert @(uploadError ? "alert-danger" : "alert-success")">@uploadMessage</div>
+                }
+                <div class="mb-2">
+                    <label class="form-label">Document Type</label>
+                    <select class="form-select" @bind="selectedDocType">
+                        @foreach (var dt in Enum.GetValues<DocumentType>())
+                        {
+                            <option value="@dt">@dt</option>
+                        }
+                    </select>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label">File (PDF, JPG, PNG — max 5MB)</label>
+                    <InputFile OnChange="HandleFileSelected" accept=".pdf,.jpg,.jpeg,.png" />
+                </div>
+                <button class="btn btn-primary" @onclick="UploadDocument" disabled="@(selectedFile == null)">Upload</button>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public int Id { get; set; }
+    private ProductApplication? application;
+    private List<KycDocument> docs = [];
+    private Dictionary<int, string> downloadUrls = [];
+    private DocumentType selectedDocType = DocumentType.PanCard;
+    private IBrowserFile? selectedFile;
+    private string? uploadMessage;
+    private bool uploadError;
+    private string userId = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var auth = await AuthState.GetAuthenticationStateAsync();
+        userId = auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? string.Empty;
+
+        application = await Db.ProductApplications
+            .Include(a => a.Product)
+            .Include(a => a.CustomerProfile)
+            .FirstOrDefaultAsync(a => a.Id == Id && a.CustomerProfile.UserId == userId);
+
+        if (application != null)
+        {
+            docs = await Db.KycDocuments
+                .Where(d => d.ApplicationId == Id)
+                .ToListAsync();
+            foreach (var doc in docs)
+            {
+                var url = await FileStore.GetDownloadUrlAsync("kyc", doc.StorageKey, TimeSpan.FromMinutes(5));
+                downloadUrls[doc.Id] = url;
+            }
+        }
+    }
+
+    private void HandleFileSelected(InputFileChangeEventArgs e)
+    {
+        selectedFile = e.File;
+    }
+
+    private static readonly string[] AllowedExtensions = [".pdf", ".jpg", ".jpeg", ".png"];
+    private static readonly string[] AllowedContentTypes = ["application/pdf", "image/jpeg", "image/png"];
+    private const long MaxFileSizeBytes = 5 * 1024 * 1024; // 5MB
+
+    private async Task UploadDocument()
+    {
+        if (selectedFile == null || application == null) return;
+
+        var ext = Path.GetExtension(selectedFile.Name).ToLowerInvariant();
+        if (!AllowedExtensions.Contains(ext))
+        {
+            uploadMessage = "Only PDF, JPG, and PNG files are allowed.";
+            uploadError = true;
+            return;
+        }
+        if (selectedFile.Size > MaxFileSizeBytes)
+        {
+            uploadMessage = "File must be under 5MB.";
+            uploadError = true;
+            return;
+        }
+        if (!AllowedContentTypes.Contains(selectedFile.ContentType))
+        {
+            uploadMessage = "Invalid file type.";
+            uploadError = true;
+            return;
+        }
+
+        try
+        {
+            await using var stream = selectedFile.OpenReadStream(MaxFileSizeBytes);
+
+            // Magic byte validation
+            var header = new byte[4];
+            await stream.ReadAsync(header);
+            stream.Seek(0, SeekOrigin.Begin);
+
+            if (!IsValidMagicBytes(header, ext))
+            {
+                uploadMessage = "File content does not match the declared type.";
+                uploadError = true;
+                return;
+            }
+
+            var profile = await Db.CustomerProfiles.FirstOrDefaultAsync(p => p.UserId == userId);
+            if (profile == null) return;
+
+            var storageKey = await FileStore.SaveAsync("kyc", selectedFile.Name, stream, selectedFile.ContentType);
+            var doc = new KycDocument
+            {
+                CustomerProfileId = profile.Id,
+                ApplicationId = Id,
+                DocumentType = selectedDocType,
+                FileName = Path.GetFileName(selectedFile.Name),
+                StorageKey = storageKey,
+                ContentType = selectedFile.ContentType,
+                FileSizeBytes = selectedFile.Size
+            };
+            Db.KycDocuments.Add(doc);
+            await Db.SaveChangesAsync();
+
+            docs.Add(doc);
+            var url = await FileStore.GetDownloadUrlAsync("kyc", doc.StorageKey, TimeSpan.FromMinutes(5));
+            downloadUrls[doc.Id] = url;
+            selectedFile = null;
+            uploadMessage = "Document uploaded successfully.";
+            uploadError = false;
+        }
+        catch
+        {
+            uploadMessage = "Upload failed. Please try again.";
+            uploadError = true;
+        }
+    }
+
+    private static bool IsValidMagicBytes(byte[] header, string ext) => ext switch
+    {
+        ".pdf" => header[0] == 0x25 && header[1] == 0x50, // %P
+        ".jpg" or ".jpeg" => header[0] == 0xFF && header[1] == 0xD8,
+        ".png" => header[0] == 0x89 && header[1] == 0x50,
+        _ => false
+    };
+}

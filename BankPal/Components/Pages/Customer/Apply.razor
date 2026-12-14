@@ -1,0 +1,85 @@
+@page "/customer/apply/{ProductId:int}"
+@attribute [Authorize(Roles = "Customer")]
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@using BankPal.Data
+@using BankPal.Models
+@inject ApplicationDbContext Db
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Nav
+
+<PageTitle>Apply for Product</PageTitle>
+
+<div class="container py-4">
+    <h2>Apply for @(product?.Name ?? "Product")</h2>
+
+    @if (message != null)
+    {
+        <div class="alert @(isError ? "alert-danger" : "alert-success")">@message</div>
+    }
+
+    @if (needsProfile)
+    {
+        <div class="alert alert-warning">
+            Please <a href="/customer/profile">complete your profile</a> before applying.
+        </div>
+    }
+    else if (product != null && !needsProfile)
+    {
+        <div class="card shadow-sm mb-4">
+            <div class="card-body">
+                <h5>@product.Name</h5>
+                <span class="badge bg-secondary">@product.Category</span>
+                <p class="mt-2">@product.Description</p>
+            </div>
+        </div>
+
+        @if (!submitted)
+        {
+            <div class="card shadow-sm">
+                <div class="card-body">
+                    <p>By clicking Apply, you confirm you wish to apply for the <strong>@product.Name</strong>.</p>
+                    <p class="text-muted small">You will be required to upload KYC documents after submitting.</p>
+                    <button class="btn btn-primary" @onclick="SubmitApplication">Submit Application</button>
+                    <a href="/customer/products" class="btn btn-outline-secondary ms-2">Cancel</a>
+                </div>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    [Parameter] public int ProductId { get; set; }
+    private Product? product;
+    private bool needsProfile;
+    private bool submitted;
+    private string? message;
+    private bool isError;
+    private string userId = string.Empty;
+    private CustomerProfile? profile;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var auth = await AuthState.GetAuthenticationStateAsync();
+        userId = auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? string.Empty;
+        product = await Db.Products.FindAsync(ProductId);
+        profile = await Db.CustomerProfiles.FirstOrDefaultAsync(x => x.UserId == userId);
+        needsProfile = profile == null;
+    }
+
+    private async Task SubmitApplication()
+    {
+        if (profile == null || product == null) return;
+        var app = new ProductApplication
+        {
+            CustomerProfileId = profile.Id,
+            ProductId = product.Id,
+            Status = ApplicationStatus.Submitted
+        };
+        Db.ProductApplications.Add(app);
+        await Db.SaveChangesAsync();
+        submitted = true;
+        message = "Application submitted successfully! Please upload your KYC documents.";
+        Nav.NavigateTo($"/customer/applications/{app.Id}");
+    }
+}

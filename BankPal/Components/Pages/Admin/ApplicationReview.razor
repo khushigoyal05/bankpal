@@ -1,0 +1,203 @@
+@page "/admin/applications/{Id:int}"
+@attribute [Authorize(Roles = "Admin")]
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@using BankPal.Data
+@using BankPal.Models
+@using BankPal.Services
+@inject ApplicationDbContext Db
+@inject AuthenticationStateProvider AuthState
+@inject IFileStore FileStore
+@inject NotificationService NotificationSvc
+
+<PageTitle>Application Review</PageTitle>
+
+<div class="container py-4">
+    @if (application == null)
+    {
+        <div class="alert alert-danger">Application not found.</div>
+        return;
+    }
+
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2>Application #@application.Id — @application.Product.Name</h2>
+        <StatusBadge Status="application.Status" />
+    </div>
+
+    @if (message != null)
+    {
+        <div class="alert @(isError ? "alert-danger" : "alert-success")">@message</div>
+    }
+
+    <div class="row">
+        <div class="col-md-6">
+            <div class="card shadow-sm mb-4">
+                <div class="card-header">Customer Details</div>
+                <div class="card-body">
+                    <p><strong>User ID:</strong> @application.CustomerProfile.UserId</p>
+                    <p><strong>Phone:</strong> @application.CustomerProfile.Phone</p>
+                    <p><strong>Address:</strong> @application.CustomerProfile.Address</p>
+                    <p><strong>DOB:</strong> @application.CustomerProfile.DateOfBirth</p>
+                    <p><strong>PAN:</strong> @MaskPan(application.CustomerProfile.PanNumber)</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card shadow-sm mb-4">
+                <div class="card-header">Change Status</div>
+                <div class="card-body">
+                    <div class="mb-3">
+                        <label class="form-label">New Status</label>
+                        <select class="form-select" @bind="newStatus">
+                            @foreach (var allowed in ApplicationStatusTransition.GetAllowedNext(application.Status))
+                            {
+                                <option value="@allowed">@allowed</option>
+                            }
+                        </select>
+                        @if (!ApplicationStatusTransition.GetAllowedNext(application.Status).Any())
+                        {
+                            <div class="text-muted mt-1">No further transitions allowed.</div>
+                        }
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Admin Notes</label>
+                        <textarea class="form-control" @bind="adminNotes" rows="3"></textarea>
+                    </div>
+                    <button class="btn btn-primary"
+                            disabled="@(!ApplicationStatusTransition.GetAllowedNext(application.Status).Any())"
+                            @onclick="UpdateStatus">
+                        Update Status
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow-sm mb-4">
+        <div class="card-header">KYC Documents</div>
+        <div class="card-body">
+            @if (docs.Count == 0)
+            {
+                <p class="text-muted">No documents uploaded.</p>
+            }
+            else
+            {
+                <table class="table table-sm">
+                    <thead><tr><th>Type</th><th>File</th><th>Size</th><th>Status</th><th>Actions</th></tr></thead>
+                    <tbody>
+                        @foreach (var doc in docs)
+                        {
+                            <tr>
+                                <td>@doc.DocumentType</td>
+                                <td>@doc.FileName</td>
+                                <td>@(doc.FileSizeBytes / 1024)KB</td>
+                                <td>
+                                    <span class="badge @(doc.VerificationStatus == VerificationStatus.Verified ? "bg-success" : doc.VerificationStatus == VerificationStatus.Rejected ? "bg-danger" : "bg-warning text-dark")">
+                                        @doc.VerificationStatus
+                                    </span>
+                                </td>
+                                <td>
+                                    <a href="@downloadUrls.GetValueOrDefault(doc.Id, "#")" target="_blank" class="btn btn-sm btn-outline-secondary me-1">Download</a>
+                                    <button class="btn btn-sm btn-success me-1" @onclick="() => VerifyDoc(doc, true)">✓</button>
+                                    <button class="btn btn-sm btn-danger" @onclick="() => VerifyDoc(doc, false)">✗</button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public int Id { get; set; }
+    private ProductApplication? application;
+    private List<KycDocument> docs = [];
+    private Dictionary<int, string> downloadUrls = [];
+    private ApplicationStatus newStatus;
+    private string adminNotes = string.Empty;
+    private string? message;
+    private bool isError;
+    private string adminUserId = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var auth = await AuthState.GetAuthenticationStateAsync();
+        adminUserId = auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? string.Empty;
+
+        application = await Db.ProductApplications
+            .Include(a => a.Product)
+            .Include(a => a.CustomerProfile)
+            .FirstOrDefaultAsync(a => a.Id == Id);
+
+        if (application != null)
+        {
+            newStatus = ApplicationStatusTransition.GetAllowedNext(application.Status).FirstOrDefault();
+            adminNotes = application.Notes ?? string.Empty;
+            docs = await Db.KycDocuments.Where(d => d.ApplicationId == Id).ToListAsync();
+            foreach (var doc in docs)
+            {
+                var url = await FileStore.GetDownloadUrlAsync("kyc", doc.StorageKey, TimeSpan.FromMinutes(5));
+                downloadUrls[doc.Id] = url;
+            }
+        }
+    }
+
+    private async Task UpdateStatus()
+    {
+        if (application == null) return;
+        try
+        {
+            ApplicationStatusTransition.Validate(application.Status, newStatus);
+            var old = application.Status;
+            application.Status = newStatus;
+            application.Notes = adminNotes;
+            application.UpdatedAt = DateTime.UtcNow;
+
+            Db.AuditLogs.Add(new AuditLog
+            {
+                UserId = adminUserId,
+                Action = "StatusChanged",
+                EntityType = "ProductApplication",
+                EntityId = Id.ToString(),
+                Details = $"{old} -> {newStatus}"
+            });
+            await Db.SaveChangesAsync();
+
+            await NotificationSvc.NotifyAsync(
+                application.CustomerProfile.UserId,
+                $"Application {newStatus}",
+                $"Your {application.Product.Name} application status has been updated to {newStatus}."
+            );
+
+            message = $"Status updated to {newStatus}.";
+            isError = false;
+            newStatus = ApplicationStatusTransition.GetAllowedNext(application.Status).FirstOrDefault();
+        }
+        catch (InvalidOperationException ex)
+        {
+            message = ex.Message;
+            isError = true;
+        }
+    }
+
+    private async Task VerifyDoc(KycDocument doc, bool verified)
+    {
+        doc.VerificationStatus = verified ? VerificationStatus.Verified : VerificationStatus.Rejected;
+        Db.AuditLogs.Add(new AuditLog
+        {
+            UserId = adminUserId,
+            Action = "KycVerified",
+            EntityType = "KycDocument",
+            EntityId = doc.Id.ToString(),
+            Details = verified ? "Verified" : "Rejected"
+        });
+        await Db.SaveChangesAsync();
+        message = $"Document {doc.FileName} {(verified ? "verified" : "rejected")}.";
+        isError = false;
+    }
+
+    private static string MaskPan(string pan) =>
+        pan.Length >= 4 ? new string('*', pan.Length - 4) + pan[^4..] : "****";
+}

@@ -1,0 +1,263 @@
+@page "/agent/tickets/{Id:int}"
+@attribute [Authorize(Roles = "Agent,Admin")]
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@using System.Text.Json
+@using BankPal.Data
+@using BankPal.Models
+@using BankPal.Services
+@inject ApplicationDbContext Db
+@inject AuthenticationStateProvider AuthState
+@inject IAiAssistant AiAssistant
+
+<PageTitle>Ticket Detail - Agent</PageTitle>
+
+<div class="container py-4">
+    @if (ticket == null)
+    {
+        <div class="alert alert-danger">Ticket not found.</div>
+        return;
+    }
+
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2>@ticket.Subject</h2>
+        <div>
+            <span class="badge @StatusBadge(ticket.Status) me-2">@ticket.Status</span>
+            <span class="badge @PriorityBadge(ticket.Priority)">@ticket.Priority</span>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-md-6">
+            <div class="card shadow-sm mb-4">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <strong>Conversation</strong>
+                    <div>
+                        <select class="form-select form-select-sm d-inline-block w-auto me-2" @bind="newStatus">
+                            @foreach (var s in Enum.GetValues<TicketStatus>())
+                            {
+                                <option value="@s">@s</option>
+                            }
+                        </select>
+                        <button class="btn btn-sm btn-outline-secondary" @onclick="UpdateStatus">Set Status</button>
+                    </div>
+                </div>
+                <div class="card-body" style="max-height:350px;overflow-y:auto">
+                    @foreach (var msg in ticket.Messages.OrderBy(m => m.SentAt))
+                    {
+                        var isAgent = msg.SenderId == agentId;
+                        <div class="d-flex @(isAgent ? "justify-content-end" : "justify-content-start") mb-2">
+                            <div class="p-2 rounded @(isAgent ? "bg-primary text-white" : "bg-light border")" style="max-width:80%">
+                                <div class="small mb-1">@(isAgent ? "Agent" : "Customer") · @msg.SentAt.ToString("HH:mm")</div>
+                                @msg.Content
+                            </div>
+                        </div>
+                    }
+                </div>
+                <div class="card-footer">
+                    <div class="input-group">
+                        <textarea class="form-control" @bind="replyText" rows="2" placeholder="Type reply..."></textarea>
+                        <button class="btn btn-primary" @onclick="SendReply">Send</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6">
+            <div class="card shadow-sm mb-4">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <strong>🤖 AI Insights</strong>
+                    @if (insight == null)
+                    {
+                        <button class="btn btn-sm btn-primary" @onclick="GenerateInsights" disabled="@aiLoading">
+                            @(aiLoading ? "Analyzing..." : "Analyze Ticket")
+                        </button>
+                    }
+                    else
+                    {
+                        <button class="btn btn-sm btn-outline-secondary" @onclick="GenerateInsights" disabled="@aiLoading">
+                            Regenerate
+                        </button>
+                    }
+                </div>
+                <div class="card-body">
+                    @if (aiError != null)
+                    {
+                        <div class="alert alert-warning">@aiError</div>
+                    }
+                    @if (aiLoading)
+                    {
+                        <div class="text-center py-3">
+                            <div class="spinner-border text-primary" role="status"></div>
+                            <p class="mt-2">Analyzing ticket...</p>
+                        </div>
+                    }
+                    else if (insight != null)
+                    {
+                        <div class="mb-3">
+                            <strong>Summary</strong>
+                            <p class="text-muted">@insight.Summary</p>
+                        </div>
+                        <div class="mb-3">
+                            <strong>Sentiment</strong>
+                            <span class="badge @SentimentBadge(insight.Sentiment) ms-2">@insight.Sentiment</span>
+                        </div>
+                        <div class="mb-3">
+                            <strong>Suggested Reply</strong>
+                            <div class="border rounded p-2 bg-light">@insight.SuggestedReply</div>
+                            <button class="btn btn-sm btn-outline-secondary mt-1" @onclick="() => replyText = insight.SuggestedReply">
+                                Copy to Reply
+                            </button>
+                        </div>
+                        <div>
+                            <strong>Next Best Actions</strong>
+                            <ul class="mt-1">
+                                @foreach (var action in nextBestActions)
+                                {
+                                    <li>@action</li>
+                                }
+                            </ul>
+                        </div>
+                        <small class="text-muted">Model: @insight.ModelUsed · @insight.CreatedAt.ToString("dd MMM HH:mm")</small>
+                    }
+                    else
+                    {
+                        <p class="text-muted">Click "Analyze Ticket" to generate AI insights.</p>
+                        <p class="small text-muted">The AI will summarize the ticket, detect sentiment, and suggest a reply.</p>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public int Id { get; set; }
+    private SupportTicket? ticket;
+    private AiInsight? insight;
+    private List<string> nextBestActions = [];
+    private string replyText = string.Empty;
+    private bool aiLoading;
+    private string? aiError;
+    private string agentId = string.Empty;
+    private TicketStatus newStatus;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var auth = await AuthState.GetAuthenticationStateAsync();
+        agentId = auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? string.Empty;
+        ticket = await Db.SupportTickets
+            .Include(t => t.Messages)
+            .Include(t => t.AiInsight)
+            .FirstOrDefaultAsync(t => t.Id == Id);
+        if (ticket != null)
+        {
+            newStatus = ticket.Status;
+            insight = ticket.AiInsight;
+            if (insight != null)
+                ParseNextBestActions();
+        }
+    }
+
+    private async Task GenerateInsights()
+    {
+        if (ticket == null) return;
+        aiLoading = true;
+        aiError = null;
+        StateHasChanged();
+
+        try
+        {
+            var msgs = ticket.Messages.OrderBy(m => m.SentAt).Select(m => new TicketMessageDto(
+                m.SenderId == ticket.UserId ? "Customer" : "Agent",
+                m.Content,
+                m.SentAt));
+
+            var result = await AiAssistant.AnalyzeTicketAsync(ticket.Subject, msgs);
+
+            if (insight == null)
+            {
+                insight = new AiInsight
+                {
+                    TicketId = Id,
+                    Summary = result.Summary,
+                    Sentiment = result.Sentiment,
+                    SuggestedReply = result.SuggestedReply,
+                    NextBestActionsJson = JsonSerializer.Serialize(result.NextBestActions),
+                    ModelUsed = result.ModelUsed
+                };
+                Db.AiInsights.Add(insight);
+            }
+            else
+            {
+                insight.Summary = result.Summary;
+                insight.Sentiment = result.Sentiment;
+                insight.SuggestedReply = result.SuggestedReply;
+                insight.NextBestActionsJson = JsonSerializer.Serialize(result.NextBestActions);
+                insight.ModelUsed = result.ModelUsed;
+                insight.CreatedAt = DateTime.UtcNow;
+            }
+            await Db.SaveChangesAsync();
+            ParseNextBestActions();
+        }
+        catch
+        {
+            aiError = "Failed to generate insights. Please try again.";
+        }
+        finally
+        {
+            aiLoading = false;
+        }
+    }
+
+    private async Task SendReply()
+    {
+        if (string.IsNullOrWhiteSpace(replyText) || ticket == null) return;
+        var msg = new TicketMessage { TicketId = Id, SenderId = agentId, Content = replyText };
+        Db.TicketMessages.Add(msg);
+        ticket.UpdatedAt = DateTime.UtcNow;
+        await Db.SaveChangesAsync();
+        ticket.Messages.Add(msg);
+        replyText = string.Empty;
+    }
+
+    private async Task UpdateStatus()
+    {
+        if (ticket == null) return;
+        ticket.Status = newStatus;
+        ticket.UpdatedAt = DateTime.UtcNow;
+        await Db.SaveChangesAsync();
+    }
+
+    private void ParseNextBestActions()
+    {
+        if (insight == null) return;
+        try { nextBestActions = JsonSerializer.Deserialize<List<string>>(insight.NextBestActionsJson) ?? []; }
+        catch { nextBestActions = []; }
+    }
+
+    private static string SentimentBadge(string s) => s switch
+    {
+        "positive" => "bg-success",
+        "negative" or "frustrated" => "bg-danger",
+        "neutral" => "bg-secondary",
+        _ => "bg-secondary"
+    };
+
+    private static string StatusBadge(TicketStatus s) => s switch
+    {
+        TicketStatus.Open => "bg-danger",
+        TicketStatus.InProgress => "bg-warning text-dark",
+        TicketStatus.Resolved => "bg-success",
+        TicketStatus.Closed => "bg-secondary",
+        _ => "bg-secondary"
+    };
+
+    private static string PriorityBadge(TicketPriority p) => p switch
+    {
+        TicketPriority.High => "bg-danger",
+        TicketPriority.Medium => "bg-warning text-dark",
+        TicketPriority.Low => "bg-info",
+        _ => "bg-secondary"
+    };
+}

@@ -1,0 +1,17 @@
+@using BankPal.Models
+
+<span class="badge @CssClass">@Status</span>
+
+@code {
+    [Parameter, EditorRequired] public ApplicationStatus Status { get; set; }
+
+    private string CssClass => Status switch
+    {
+        ApplicationStatus.Submitted => "bg-secondary",
+        ApplicationStatus.UnderReview => "bg-warning text-dark",
+        ApplicationStatus.KycVerified => "bg-info",
+        ApplicationStatus.Approved => "bg-success",
+        ApplicationStatus.Rejected => "bg-danger",
+        _ => "bg-secondary"
+    };
+}

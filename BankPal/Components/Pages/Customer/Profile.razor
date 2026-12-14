@@ -1,0 +1,114 @@
+@page "/customer/profile"
+@attribute [Authorize(Roles = "Customer")]
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@using BankPal.Data
+@using BankPal.Models
+@inject ApplicationDbContext Db
+@inject AuthenticationStateProvider AuthState
+
+<PageTitle>My Profile</PageTitle>
+
+<div class="container py-4">
+    <h2>My Profile</h2>
+
+    @if (message != null)
+    {
+        <div class="alert @(isError ? "alert-danger" : "alert-success")">@message</div>
+    }
+
+    @if (profile == null && !loading)
+    {
+        <div class="alert alert-info">No profile found. Please create your profile below.</div>
+    }
+
+    <div class="card shadow-sm">
+        <div class="card-body">
+            <EditForm Model="form" OnValidSubmit="SaveProfile">
+                <DataAnnotationsValidator />
+                <ValidationSummary class="text-danger" />
+
+                <div class="mb-3">
+                    <label class="form-label">Date of Birth</label>
+                    <InputDate @bind-Value="form.DateOfBirth" class="form-control" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Phone</label>
+                    <InputText @bind-Value="form.Phone" class="form-control" placeholder="10-digit mobile number" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Address</label>
+                    <InputTextArea @bind-Value="form.Address" class="form-control" rows="3" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">PAN Number</label>
+                    <InputText @bind-Value="form.PanNumber" class="form-control" placeholder="ABCDE1234F" />
+                    <div class="form-text">Your PAN is stored securely and never shared.</div>
+                </div>
+
+                <button type="submit" class="btn btn-primary">Save Profile</button>
+            </EditForm>
+        </div>
+    </div>
+</div>
+
+@code {
+    private CustomerProfile? profile;
+    private ProfileForm form = new();
+    private string? message;
+    private bool isError;
+    private bool loading = true;
+    private string userId = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var auth = await AuthState.GetAuthenticationStateAsync();
+        userId = auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? string.Empty;
+        profile = await Db.CustomerProfiles.FirstOrDefaultAsync(x => x.UserId == userId);
+        if (profile != null)
+        {
+            form.DateOfBirth = profile.DateOfBirth;
+            form.Phone = profile.Phone;
+            form.Address = profile.Address;
+            form.PanNumber = profile.PanNumber;
+        }
+        loading = false;
+    }
+
+    private async Task SaveProfile()
+    {
+        try
+        {
+            if (profile == null)
+            {
+                profile = new CustomerProfile { UserId = userId };
+                Db.CustomerProfiles.Add(profile);
+            }
+            profile.DateOfBirth = form.DateOfBirth;
+            profile.Phone = form.Phone;
+            profile.Address = form.Address;
+            profile.PanNumber = form.PanNumber;
+            profile.UpdatedAt = DateTime.UtcNow;
+            await Db.SaveChangesAsync();
+            message = "Profile saved successfully.";
+            isError = false;
+        }
+        catch
+        {
+            message = "Failed to save profile. Please try again.";
+            isError = true;
+        }
+    }
+
+    private class ProfileForm
+    {
+        [System.ComponentModel.DataAnnotations.Required]
+        public DateOnly DateOfBirth { get; set; } = new DateOnly(1990, 1, 1);
+        [System.ComponentModel.DataAnnotations.MaxLength(15)]
+        public string Phone { get; set; } = string.Empty;
+        [System.ComponentModel.DataAnnotations.MaxLength(500)]
+        public string Address { get; set; } = string.Empty;
+        [System.ComponentModel.DataAnnotations.MaxLength(10)]
+        public string PanNumber { get; set; } = string.Empty;
+    }
+}
