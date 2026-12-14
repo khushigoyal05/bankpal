@@ -8,7 +8,7 @@ A full-stack banking web application built with **ASP.NET Core 8 + Blazor**, fea
 
 ## Features
 
-### Part A — Customer Web Application
+### Part A — Customer facing Web Application
 - **Register & Profile** — Create an account, complete your banking profile
 - **Product Applications** — Apply for Savings Accounts, Personal Loans, and Credit Cards
 - **KYC Document Upload** — Securely upload identification documents (PDF, JPG, PNG)
