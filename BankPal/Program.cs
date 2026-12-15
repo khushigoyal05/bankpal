@@ -26,6 +26,16 @@ builder.Services.AddAuthentication(options =>
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found.");
+
+// On Azure App Service (Linux), /home is the only persisted directory.
+// Override the connection string to use /home/data/app.db in production.
+if (!builder.Environment.IsDevelopment())
+{
+    var dbDir = "/home/data";
+    Directory.CreateDirectory(dbDir);
+    connectionString = $"DataSource={dbDir}/app.db;Cache=Shared";
+}
+
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseSqlite(connectionString));
 builder.Services.AddDatabaseDeveloperPageExceptionFilter();
