@@ -26,7 +26,7 @@ public partial class OpenRouterAiAssistant(IConfiguration config, ILogger<OpenRo
 
     public async Task<AiInsightResult> AnalyzeTicketAsync(string ticketSubject, IEnumerable<TicketMessageDto> messages)
     {
-        var model = config["OpenRouter:Model"] ?? "meta-llama/llama-3.1-8b-instruct:free";
+        var model = config["OpenRouter:Model"] ?? "google/gemma-4-26b-a4b-it:free";
         var apiKey = config["OpenRouter:ApiKey"] ?? string.Empty;
 
         var history = string.Join("\n\n", messages.Select(m =>

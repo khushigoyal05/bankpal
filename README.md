@@ -35,7 +35,7 @@ A full-stack banking web application built with **ASP.NET Core 10 + Blazor**, fe
 | Auth | ASP.NET Core Identity with roles: Customer, Agent, Admin |
 | Database | SQLite via EF Core (swap to Azure SQL: change one line in `Program.cs`) |
 | File Storage | Local filesystem (dev) / Azure Blob Storage (prod), via `IFileStore` interface |
-| AI | OpenRouter (OpenAI-compatible), `meta-llama/llama-3.1-8b-instruct:free` |
+| AI | OpenRouter (OpenAI-compatible), `google/gemma-4-26b-a4b-it:free` |
 | Hosting | Azure App Service (F1 Free Tier) |
 | CI/CD | GitHub Actions → Azure Web App Deploy |
 
@@ -63,7 +63,7 @@ A full-stack banking web application built with **ASP.NET Core 10 + Blazor**, fe
 │            │               │                             │
 │  ┌─────────▼─┐     ┌───────▼──────────────────────────┐ │
 │  │  Azure    │     │          OpenRouter API           │ │
-│  │  Blob     │     │  (meta-llama/llama-3.1-8b:free)  │ │
+│  │  Blob     │     │   (google/gemma-4-26b-a4b:free)  │ │
 │  │  Storage  │     └──────────────────────────────────┘ │
 │  └───────────┘                                          │
 │                                                          │
@@ -100,7 +100,7 @@ cd bankpal
 # Set secrets
 cd BankPal
 dotnet user-secrets set "OpenRouter:ApiKey" "YOUR_OPENROUTER_KEY"
-dotnet user-secrets set "OpenRouter:Model" "meta-llama/llama-3.1-8b-instruct:free"
+dotnet user-secrets set "OpenRouter:Model" "google/gemma-4-26b-a4b-it:free"
 
 # Run
 dotnet run
@@ -125,7 +125,7 @@ The app runs at `https://localhost:7xxx`. The database is auto-created on first 
 1. Create an Azure App Service (Free F1 tier, Linux, .NET 8)
 2. In App Service → Configuration → Application Settings, add:
    - `OpenRouter__ApiKey` = your key
-   - `OpenRouter__Model` = `meta-llama/llama-3.1-8b-instruct:free`
+   - `OpenRouter__Model` = `google/gemma-4-26b-a4b-it:free`
    - `AzureBlobStorage__ConnectionString` = your blob connection string
    - `AzureBlobStorage__ContainerName` = `kyc-documents`
 3. Download the publish profile from App Service → Deployment Center
