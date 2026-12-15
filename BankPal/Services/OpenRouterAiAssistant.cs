@@ -26,23 +26,25 @@ public partial class OpenRouterAiAssistant(IConfiguration config, ILogger<OpenRo
 
     public async Task<AiInsightResult> AnalyzeTicketAsync(string ticketSubject, IEnumerable<TicketMessageDto> messages)
     {
-        var model = config["OpenRouter:Model"] ?? "google/gemma-4-26b-a4b-it:free";
-        var apiKey = config["OpenRouter:ApiKey"] ?? string.Empty;
+        // Any OpenAI-compatible chat/completions endpoint works here.
+        // Configure Ai:BaseUrl, Ai:ApiKey, Ai:Model to point at the provider.
+        var baseUrl = config["Ai:BaseUrl"] ?? "https://openrouter.ai/api/v1/chat/completions";
+        var model = config["Ai:Model"] ?? "google/gemma-4-26b-a4b-it:free";
+        var apiKey = config["Ai:ApiKey"] ?? string.Empty;
 
         var history = string.Join("\n\n", messages.Select(m =>
             $"[{m.SenderRole}] ({m.SentAt:yyyy-MM-dd HH:mm}): {MaskPii(m.Content)}"));
         var userContent = $"Ticket subject: {MaskPii(ticketSubject)}\n\nConversation:\n{history}";
 
-        return await CallWithRetry(apiKey, model, userContent, 0);
+        return await CallWithRetry(baseUrl, apiKey, model, userContent, 0);
     }
 
-    private async Task<AiInsightResult> CallWithRetry(string apiKey, string model, string userContent, int attempt)
+    private async Task<AiInsightResult> CallWithRetry(string baseUrl, string apiKey, string model, string userContent, int attempt)
     {
         try
         {
             using var http = new HttpClient();
             http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
-            http.DefaultRequestHeaders.Add("HTTP-Referer", "https://bankpal.azurewebsites.net");
 
             var body = JsonSerializer.Serialize(new
             {
@@ -57,14 +59,14 @@ public partial class OpenRouterAiAssistant(IConfiguration config, ILogger<OpenRo
             });
 
             var response = await http.PostAsync(
-                "https://openrouter.ai/api/v1/chat/completions",
+                baseUrl,
                 new StringContent(body, Encoding.UTF8, "application/json"));
 
             if (!response.IsSuccessStatusCode)
             {
                 var errorBody = await response.Content.ReadAsStringAsync();
-                logger.LogWarning("OpenRouter returned {Status}: {Body}", response.StatusCode, errorBody);
-                if (attempt == 0) return await CallWithRetry(apiKey, model, userContent, 1);
+                logger.LogWarning("AI endpoint returned {Status}: {Body}", response.StatusCode, errorBody);
+                if (attempt == 0) return await CallWithRetry(baseUrl, apiKey, model, userContent, 1);
                 var detail = string.IsNullOrEmpty(apiKey)
                     ? "No API key configured."
                     : $"{(int)response.StatusCode} {response.StatusCode}: {Truncate(errorBody, 300)}";
@@ -80,13 +82,13 @@ public partial class OpenRouterAiAssistant(IConfiguration config, ILogger<OpenRo
                 .GetString() ?? string.Empty;
 
             return ParseInsight(content, model) ?? (attempt == 0
-                ? await CallWithRetry(apiKey, model, userContent, 1)
+                ? await CallWithRetry(baseUrl, apiKey, model, userContent, 1)
                 : Fallback(model));
         }
         catch (Exception ex)
         {
             logger.LogError(ex, "AI call failed on attempt {Attempt}", attempt);
-            if (attempt == 0) return await CallWithRetry(apiKey, model, userContent, 1);
+            if (attempt == 0) return await CallWithRetry(baseUrl, apiKey, model, userContent, 1);
             return Fallback(model, $"Request error: {ex.Message}");
         }
     }

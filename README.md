@@ -97,10 +97,11 @@ Submitted ──(Admin)──> UnderReview ──(Admin)──> KycVerified ─�
 git clone https://github.com/khushigoyal05/bankpal.git
 cd bankpal
 
-# Set secrets
+# Set secrets (any OpenAI-compatible provider: Gemini, GitHub Models, Groq, OpenRouter...)
 cd BankPal
-dotnet user-secrets set "OpenRouter:ApiKey" "YOUR_OPENROUTER_KEY"
-dotnet user-secrets set "OpenRouter:Model" "google/gemma-4-26b-a4b-it:free"
+dotnet user-secrets set "Ai:BaseUrl" "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+dotnet user-secrets set "Ai:ApiKey" "YOUR_API_KEY"
+dotnet user-secrets set "Ai:Model" "gemini-2.5-flash"
 
 # Run
 dotnet run
@@ -124,8 +125,9 @@ The app runs at `https://localhost:7xxx`. The database is auto-created on first 
 
 1. Create an Azure App Service (Free F1 tier, Linux, .NET 8)
 2. In App Service → Configuration → Application Settings, add:
-   - `OpenRouter__ApiKey` = your key
-   - `OpenRouter__Model` = `google/gemma-4-26b-a4b-it:free`
+   - `Ai__BaseUrl` = your provider's chat/completions URL (OpenAI-compatible)
+   - `Ai__ApiKey` = your key
+   - `Ai__Model` = the model id for that provider
    - `AzureBlobStorage__ConnectionString` = your blob connection string
    - `AzureBlobStorage__ContainerName` = `kyc-documents`
 3. Download the publish profile from App Service → Deployment Center
