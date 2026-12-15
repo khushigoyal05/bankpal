@@ -62,9 +62,13 @@ public partial class OpenRouterAiAssistant(IConfiguration config, ILogger<OpenRo
 
             if (!response.IsSuccessStatusCode)
             {
-                logger.LogWarning("OpenRouter returned {Status}", response.StatusCode);
+                var errorBody = await response.Content.ReadAsStringAsync();
+                logger.LogWarning("OpenRouter returned {Status}: {Body}", response.StatusCode, errorBody);
                 if (attempt == 0) return await CallWithRetry(apiKey, model, userContent, 1);
-                return Fallback(model);
+                var detail = string.IsNullOrEmpty(apiKey)
+                    ? "No API key configured."
+                    : $"{(int)response.StatusCode} {response.StatusCode}: {Truncate(errorBody, 300)}";
+                return Fallback(model, detail);
             }
 
             var json = await response.Content.ReadAsStringAsync();
@@ -83,7 +87,7 @@ public partial class OpenRouterAiAssistant(IConfiguration config, ILogger<OpenRo
         {
             logger.LogError(ex, "AI call failed on attempt {Attempt}", attempt);
             if (attempt == 0) return await CallWithRetry(apiKey, model, userContent, 1);
-            return Fallback(model);
+            return Fallback(model, $"Request error: {ex.Message}");
         }
     }
 
@@ -117,8 +121,13 @@ public partial class OpenRouterAiAssistant(IConfiguration config, ILogger<OpenRo
         catch { return null; }
     }
 
-    private static AiInsightResult Fallback(string model) =>
-        new("AI analysis is currently unavailable.", "unknown", string.Empty, [], model);
+    private static AiInsightResult Fallback(string model, string? detail = null) =>
+        new(detail is null ? "AI analysis is currently unavailable."
+            : $"AI analysis is currently unavailable. ({detail})",
+            "unknown", string.Empty, [], model);
+
+    private static string Truncate(string s, int max) =>
+        s.Length <= max ? s : s[..max] + "…";
 
     private static string MaskPii(string text)
     {
