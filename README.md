@@ -1,8 +1,10 @@
 # BankPal — Secure Banking Web Application
 
-A full-stack banking web application built with **ASP.NET Core 8 + Blazor**, featuring customer-facing banking workflows and an **AI-powered support agent assistant**.
+A full-stack banking web application built with **ASP.NET Core 10 + Blazor**, featuring customer-facing banking workflows and an **AI-powered support agent assistant**.
 
-**Live URL:** _(Deployed to Azure App Service — see CI/CD setup below)_
+**Live URL:** [https://bankpal-gre8h2g8h4drdeg7.indiasouthcentral-01.azurewebsites.net/](https://bankpal-gre8h2g8h4drdeg7.indiasouthcentral-01.azurewebsites.net/)
+
+> **Note:** The app is hosted on Azure App Service **Free tier (F1)**. It goes to sleep after 20 minutes of inactivity. If the page is slow to load, please wait **15–30 seconds** for the cold start — it will come up.
 
 ---
 
