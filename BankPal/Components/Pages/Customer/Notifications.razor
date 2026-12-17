@@ -12,10 +12,7 @@
 <div class="container py-4">
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h2>Notifications</h2>
-        @if (notifications.Any(n => !n.IsRead))
-        {
-            <button class="btn btn-outline-secondary btn-sm" @onclick="MarkAllRead">Mark all as read</button>
-        }
+        <span class="text-muted small">@unreadIds.Count new</span>
     </div>
 
     @if (notifications.Count == 0)
@@ -26,10 +23,11 @@
     {
         @foreach (var n in notifications)
         {
-            <div class="card mb-2 @(n.IsRead ? "" : "border-primary")">
+            var isNew = unreadIds.Contains(n.Id);
+            <div class="card mb-2 @(isNew ? "border-primary" : "")">
                 <div class="card-body py-2">
                     <div class="d-flex justify-content-between">
-                        <strong>@n.Title @(!n.IsRead ? "🔵" : "")</strong>
+                        <strong>@n.Title @(isNew ? "🔵" : "")</strong>
                         <small class="text-muted">@n.CreatedAt.ToString("dd MMM yyyy HH:mm")</small>
                     </div>
                     <p class="mb-0 text-muted">@n.Message</p>
@@ -41,6 +39,7 @@
 
 @code {
     private List<Notification> notifications = [];
+    private HashSet<int> unreadIds = [];
 
     protected override async Task OnInitializedAsync()
     {
@@ -50,15 +49,11 @@
             .Where(n => n.UserId == userId)
             .OrderByDescending(n => n.CreatedAt)
             .ToListAsync();
-        // Mark all as read
+
+        // Remember which were unread so they stay highlighted on this visit, then mark them read.
+        unreadIds = notifications.Where(n => !n.IsRead).Select(n => n.Id).ToHashSet();
         foreach (var n in notifications.Where(n => !n.IsRead))
             n.IsRead = true;
-        await Db.SaveChangesAsync();
-    }
-
-    private async Task MarkAllRead()
-    {
-        foreach (var n in notifications) n.IsRead = true;
         await Db.SaveChangesAsync();
     }
 }

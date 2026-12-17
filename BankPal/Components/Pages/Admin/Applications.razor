@@ -33,7 +33,7 @@
                 {
                     <tr>
                         <td>#@app.Id</td>
-                        <td>@app.CustomerProfile.UserId</td>
+                        <td>@CustomerLabel(app.CustomerProfile.UserId)</td>
                         <td>@app.Product.Name</td>
                         <td><StatusBadge Status="app.Status" /></td>
                         <td>@app.CreatedAt.ToString("dd MMM yyyy")</td>
@@ -54,6 +54,8 @@
         ? allApps
         : allApps.Where(a => a.Status.ToString() == filterStatus);
 
+    private Dictionary<string, string> customerNames = [];
+
     protected override async Task OnInitializedAsync()
     {
         allApps = await Db.ProductApplications
@@ -62,5 +64,12 @@
             .Include(a => a.KycDocuments)
             .OrderByDescending(a => a.CreatedAt)
             .ToListAsync();
+
+        var userIds = allApps.Select(a => a.CustomerProfile.UserId).Distinct().ToList();
+        customerNames = await Db.Users
+            .Where(u => userIds.Contains(u.Id))
+            .ToDictionaryAsync(u => u.Id, u => $"{u.FullName} ({u.Email})");
     }
+
+    private string CustomerLabel(string userId) => customerNames.GetValueOrDefault(userId, "-");
 }

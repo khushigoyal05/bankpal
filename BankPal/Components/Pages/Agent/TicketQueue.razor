@@ -40,7 +40,7 @@
                         <td>@t.Subject</td>
                         <td><span class="badge @StatusBadge(t.Status)">@t.Status</span></td>
                         <td><span class="badge @PriorityBadge(t.Priority)">@t.Priority</span></td>
-                        <td>@(t.AssignedAgentId != null ? "Assigned" : "Unassigned")</td>
+                        <td>@(t.AssignedAgentId == null ? "Unassigned" : t.AssignedAgentId == agentId ? "You" : "Assigned")</td>
                         <td>@t.CreatedAt.ToString("dd MMM")</td>
                         <td>
                             <a href="/agent/tickets/@t.Id" class="btn btn-sm btn-outline-primary">View</a>

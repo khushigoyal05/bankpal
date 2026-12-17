@@ -3,7 +3,20 @@
     <Found Context="routeData">
         <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)">
             <NotAuthorized>
-                <RedirectToLogin />
+                @if (context.User.Identity?.IsAuthenticated == true)
+                {
+                    <div class="container py-5">
+                        <div class="alert alert-danger">
+                            <h4 class="alert-heading">Access denied</h4>
+                            <p class="mb-0">Your account does not have permission to view this page.</p>
+                        </div>
+                        <a href="/" class="btn btn-outline-primary">Back to home</a>
+                    </div>
+                }
+                else
+                {
+                    <RedirectToLogin />
+                }
             </NotAuthorized>
         </AuthorizeRouteView>
         <FocusOnNavigate RouteData="routeData" Selector="h1" />

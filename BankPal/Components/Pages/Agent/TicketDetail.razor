@@ -9,6 +9,7 @@
 @inject ApplicationDbContext Db
 @inject AuthenticationStateProvider AuthState
 @inject IAiAssistant AiAssistant
+@inject NotificationService NotificationSvc
 
 <PageTitle>Ticket Detail - Agent</PageTitle>
 
@@ -45,10 +46,10 @@
                 <div class="card-body" style="max-height:350px;overflow-y:auto">
                     @foreach (var msg in ticket.Messages.OrderBy(m => m.SentAt))
                     {
-                        var isAgent = msg.SenderId == agentId;
+                        var isAgent = msg.SenderId != ticket.UserId;
                         <div class="d-flex @(isAgent ? "justify-content-end" : "justify-content-start") mb-2">
                             <div class="p-2 rounded @(isAgent ? "bg-primary text-white" : "bg-light border")" style="max-width:80%">
-                                <div class="small mb-1">@(isAgent ? "Agent" : "Customer") · @msg.SentAt.ToString("HH:mm")</div>
+                                <div class="small mb-1">@(isAgent ? (msg.SenderId == agentId ? "You" : "Agent") : "Customer") · @msg.SentAt.ToString("HH:mm")</div>
                                 @msg.Content
                             </div>
                         </div>
@@ -229,17 +230,34 @@
         var msg = new TicketMessage { TicketId = Id, SenderId = agentId, Content = replyText };
         Db.TicketMessages.Add(msg);
         ticket.UpdatedAt = DateTime.UtcNow;
+        if (ticket.AssignedAgentId == null)
+        {
+            ticket.AssignedAgentId = agentId;
+            if (ticket.Status == TicketStatus.Open)
+            {
+                ticket.Status = TicketStatus.InProgress;
+                newStatus = ticket.Status;
+            }
+        }
         await Db.SaveChangesAsync();
         ticket.Messages.Add(msg);
         replyText = string.Empty;
+
+        await NotificationSvc.NotifyAsync(ticket.UserId,
+            "New reply on your support ticket",
+            $"Support replied to \"{ticket.Subject}\". Open Support Tickets to read it.");
     }
 
     private async Task UpdateStatus()
     {
-        if (ticket == null) return;
+        if (ticket == null || ticket.Status == newStatus) return;
         ticket.Status = newStatus;
         ticket.UpdatedAt = DateTime.UtcNow;
         await Db.SaveChangesAsync();
+
+        await NotificationSvc.NotifyAsync(ticket.UserId,
+            $"Ticket {newStatus}",
+            $"Your support ticket \"{ticket.Subject}\" is now {newStatus}.");
     }
 
     private void ParseNextBestActions()

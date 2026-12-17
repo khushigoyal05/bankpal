@@ -5,6 +5,7 @@
 @using Microsoft.EntityFrameworkCore
 @using BankPal.Data
 @inject UserManager<ApplicationUser> UserManager
+@inject AuthenticationStateProvider AuthState
 
 <PageTitle>User Management - Admin</PageTitle>
 
@@ -33,6 +34,12 @@
                                 {
                                     <button class="btn btn-sm btn-outline-primary me-1" @onclick="() => AssignRole(u.User, role)">
                                         Add @role
+                                    </button>
+                                }
+                                else
+                                {
+                                    <button class="btn btn-sm btn-outline-danger me-1" @onclick="() => RemoveRole(u.User, role)">
+                                        Remove @role
                                     </button>
                                 }
                             }
@@ -70,7 +77,44 @@
         var result = await UserManager.AddToRoleAsync(user, role);
         if (result.Succeeded)
         {
+            // Invalidate existing sessions so the new role claims apply on the user's next request.
+            await UserManager.UpdateSecurityStampAsync(user);
             message = $"Role {role} assigned to {user.Email}.";
+            isError = false;
+            await LoadUsers();
+        }
+        else
+        {
+            message = string.Join(", ", result.Errors.Select(e => e.Description));
+            isError = true;
+        }
+    }
+
+    private async Task RemoveRole(ApplicationUser user, string role)
+    {
+        if (role == "Admin")
+        {
+            var auth = await AuthState.GetAuthenticationStateAsync();
+            var currentUserId = auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            if (user.Id == currentUserId)
+            {
+                message = "You cannot remove your own Admin role.";
+                isError = true;
+                return;
+            }
+            if ((await UserManager.GetUsersInRoleAsync("Admin")).Count <= 1)
+            {
+                message = "Cannot remove the last Admin.";
+                isError = true;
+                return;
+            }
+        }
+
+        var result = await UserManager.RemoveFromRoleAsync(user, role);
+        if (result.Succeeded)
+        {
+            await UserManager.UpdateSecurityStampAsync(user);
+            message = $"Role {role} removed from {user.Email}.";
             isError = false;
             await LoadUsers();
         }
