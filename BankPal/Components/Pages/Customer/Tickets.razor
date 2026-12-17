@@ -8,73 +8,85 @@
 @inject AuthenticationStateProvider AuthState
 @inject NavigationManager Nav
 
-<PageTitle>Support Tickets</PageTitle>
+<PageTitle>Support - BankPal</PageTitle>
 
-<div>
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <h2>My Support Tickets</h2>
-        <button class="btn btn-primary" @onclick="() => showForm = true">New Ticket</button>
+<div class="page-head">
+    <div>
+        <h1>Support</h1>
+        <p class="text-muted mb-0">Raise a request and follow the replies from our team.</p>
     </div>
-
-    @if (showForm)
+    @if (!showForm)
     {
-        <div class="card shadow-sm mb-4">
-            <div class="card-header">Create New Ticket</div>
-            <div class="card-body">
-                <div class="mb-3">
-                    <label class="form-label">Subject</label>
-                    <input class="form-control" @bind="newSubject" placeholder="Describe your issue briefly" />
-                </div>
-                <div class="mb-3">
-                    <label class="form-label">Message</label>
-                    <textarea class="form-control" @bind="newMessage" rows="4" placeholder="Describe your issue in detail"></textarea>
-                </div>
-                <div class="mb-3">
-                    <label class="form-label">Priority</label>
-                    <select class="form-select" @bind="newPriority">
-                        @foreach (var p in Enum.GetValues<TicketPriority>())
-                        {
-                            <option value="@p">@p</option>
-                        }
-                    </select>
-                </div>
-                <button class="btn btn-primary" @onclick="CreateTicket">Submit</button>
-                <button class="btn btn-outline-secondary ms-2" @onclick="() => showForm = false">Cancel</button>
-            </div>
-        </div>
-    }
-
-    @if (tickets.Count == 0)
-    {
-        <div class="alert alert-info">No tickets yet.</div>
-    }
-    else
-    {
-        <div class="table-responsive">
-            <table class="table table-hover">
-                <thead><tr><th>Subject</th><th>Status</th><th>Priority</th><th>Created</th><th></th></tr></thead>
-                <tbody>
-                    @foreach (var t in tickets)
-                    {
-                        <tr>
-                            <td>@t.Subject</td>
-                            <td><span class="badge @TicketStatusBadge(t.Status)">@t.Status</span></td>
-                            <td><span class="badge @PriorityBadge(t.Priority)">@t.Priority</span></td>
-                            <td>@t.CreatedAt.ToString("dd MMM")</td>
-                            <td><a href="/customer/tickets/@t.Id" class="btn btn-sm btn-outline-primary">View</a></td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
+        <button class="btn btn-primary btn-sm" @onclick="() => showForm = true">New request</button>
     }
 </div>
+
+@if (showForm)
+{
+    <div class="card mb-4">
+        <div class="card-header">New request</div>
+        <div class="card-body">
+            @if (formError != null)
+            {
+                <div class="alert alert-danger">@formError</div>
+            }
+            <div class="mb-3">
+                <label class="form-label">Subject</label>
+                <input class="form-control" @bind="newSubject" maxlength="200" placeholder="Summarise the issue" />
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Message</label>
+                <textarea class="form-control" @bind="newMessage" rows="4" maxlength="5000" placeholder="Describe the issue in detail"></textarea>
+            </div>
+            <div class="mb-3" style="max-width:220px">
+                <label class="form-label">Priority</label>
+                <select class="form-select" @bind="newPriority">
+                    @foreach (var p in Enum.GetValues<TicketPriority>())
+                    {
+                        <option value="@p">@p</option>
+                    }
+                </select>
+            </div>
+            <button class="btn btn-primary" @onclick="CreateTicket" disabled="@submitting">Submit request</button>
+            <button class="btn btn-outline-secondary ms-2" @onclick="CancelForm">Cancel</button>
+        </div>
+    </div>
+}
+
+@if (tickets.Count == 0)
+{
+    <div class="empty-state">
+        <p class="mb-0">You have not raised any support requests.</p>
+    </div>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-hover align-middle">
+            <thead><tr><th>Subject</th><th>Status</th><th class="d-none d-sm-table-cell">Priority</th><th class="d-none d-md-table-cell">Raised</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var t in tickets)
+                {
+                    <tr>
+                        <td class="fw-semibold">@t.Subject</td>
+                        <td><span class="badge @TicketStatusBadge(t.Status)">@t.Status.ToString().Humanize()</span></td>
+                        <td class="d-none d-sm-table-cell"><span class="badge @PriorityBadge(t.Priority)">@t.Priority</span></td>
+                        <td class="d-none d-md-table-cell">@t.CreatedAt.ToIstDate()</td>
+                        <td class="text-end"><a href="/customer/tickets/@t.Id" class="btn btn-sm btn-outline-secondary">Open</a></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
 
 @code {
     private List<SupportTicket> tickets = [];
     private bool showForm;
+    private bool submitting;
     private string newSubject = string.Empty;
     private string newMessage = string.Empty;
+    private string? formError;
     private TicketPriority newPriority = TicketPriority.Medium;
     private string userId = string.Empty;
 
@@ -88,17 +100,30 @@
             .ToListAsync();
     }
 
+    private void CancelForm()
+    {
+        showForm = false;
+        formError = null;
+    }
+
     private async Task CreateTicket()
     {
-        if (string.IsNullOrWhiteSpace(newSubject) || string.IsNullOrWhiteSpace(newMessage)) return;
+        if (string.IsNullOrWhiteSpace(newSubject) || string.IsNullOrWhiteSpace(newMessage))
+        {
+            formError = "Enter a subject and a message.";
+            return;
+        }
+        if (submitting) return;
+        submitting = true;
+
         var ticket = new SupportTicket
         {
             UserId = userId,
-            Subject = newSubject,
+            Subject = newSubject.Trim(),
             Priority = newPriority,
             Messages = new List<TicketMessage>
             {
-                new() { SenderId = userId, Content = newMessage }
+                new() { SenderId = userId, Content = newMessage.Trim() }
             }
         };
         Db.SupportTickets.Add(ticket);

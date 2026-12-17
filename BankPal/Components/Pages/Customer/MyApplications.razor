@@ -7,44 +7,54 @@
 @inject ApplicationDbContext Db
 @inject AuthenticationStateProvider AuthState
 
-<PageTitle>My Applications</PageTitle>
+<PageTitle>Applications - BankPal</PageTitle>
 
-<div>
-    <h2>My Applications</h2>
-
-    @if (applications.Count == 0)
+<div class="page-head">
+    <div>
+        <h1>Applications</h1>
+        <p class="text-muted mb-0">Track the status of your product applications.</p>
+    </div>
+    @if (applications.Count > 0)
     {
-        <div class="alert alert-info">No applications yet. <a href="/customer/products">Browse products</a> to get started.</div>
-    }
-    else
-    {
-        <div class="table-responsive">
-            <table class="table table-hover">
-                <thead>
-                    <tr>
-                        <th>Product</th>
-                        <th>Status</th>
-                        <th>Submitted</th>
-                        <th>Last Updated</th>
-                        <th></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var app in applications)
-                    {
-                        <tr>
-                            <td>@app.Product.Name</td>
-                            <td><StatusBadge Status="app.Status" /></td>
-                            <td>@app.CreatedAt.ToString("dd MMM yyyy")</td>
-                            <td>@app.UpdatedAt.ToString("dd MMM yyyy")</td>
-                            <td><a href="/customer/applications/@app.Id" class="btn btn-sm btn-outline-primary">View</a></td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
+        <a href="/customer/products" class="btn btn-outline-primary btn-sm">Browse products</a>
     }
 </div>
+
+@if (applications.Count == 0)
+{
+    <div class="empty-state">
+        <p>You have not applied for any product yet.</p>
+        <a href="/customer/products" class="btn btn-primary btn-sm">Browse products</a>
+    </div>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-hover align-middle">
+            <thead>
+                <tr>
+                    <th>Product</th>
+                    <th>Status</th>
+                    <th class="d-none d-sm-table-cell">Submitted</th>
+                    <th class="d-none d-md-table-cell">Last updated</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var app in applications)
+                {
+                    <tr>
+                        <td class="fw-semibold">@app.Product.Name</td>
+                        <td><StatusBadge Status="app.Status" /></td>
+                        <td class="d-none d-sm-table-cell">@app.CreatedAt.ToIstDate()</td>
+                        <td class="d-none d-md-table-cell">@app.UpdatedAt.ToIstDate()</td>
+                        <td class="text-end"><a href="/customer/applications/@app.Id" class="btn btn-sm btn-outline-secondary">Open</a></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
 
 @code {
     private List<ProductApplication> applications = [];

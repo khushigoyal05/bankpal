@@ -7,35 +7,40 @@
 @inject ApplicationDbContext Db
 @inject AuthenticationStateProvider AuthState
 
-<PageTitle>Notifications</PageTitle>
+<PageTitle>Notifications - BankPal</PageTitle>
 
-<div>
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <h2>Notifications</h2>
-        <span class="text-muted small">@unreadIds.Count new</span>
+<div class="page-head">
+    <div>
+        <h1>Notifications</h1>
+        <p class="text-muted mb-0">@(unreadIds.Count == 0 ? "You are up to date." : $"{unreadIds.Count} new")</p>
     </div>
-
-    @if (notifications.Count == 0)
-    {
-        <div class="alert alert-info">No notifications yet.</div>
-    }
-    else
-    {
-        @foreach (var n in notifications)
-        {
-            var isNew = unreadIds.Contains(n.Id);
-            <div class="card mb-2 @(isNew ? "border-primary" : "")">
-                <div class="card-body py-2">
-                    <div class="d-flex justify-content-between">
-                        <strong>@n.Title @(isNew ? "🔵" : "")</strong>
-                        <small class="text-muted">@n.CreatedAt.ToString("dd MMM yyyy HH:mm")</small>
-                    </div>
-                    <p class="mb-0 text-muted">@n.Message</p>
-                </div>
-            </div>
-        }
-    }
 </div>
+
+@if (notifications.Count == 0)
+{
+    <div class="empty-state">
+        <p class="mb-0">There are no notifications yet.</p>
+    </div>
+}
+else
+{
+    <div class="card">
+        <ul class="notice-list">
+            @foreach (var n in notifications)
+            {
+                var isNew = unreadIds.Contains(n.Id);
+                <li class="@(isNew ? "unread" : "")">
+                    <span class="dot" aria-hidden="true"></span>
+                    <div class="notice-body">
+                        <div class="notice-title">@n.Title</div>
+                        <div class="text-muted">@n.Message</div>
+                    </div>
+                    <time class="notice-time">@n.CreatedAt.ToIstTime()</time>
+                </li>
+            }
+        </ul>
+    </div>
+}
 
 @code {
     private List<Notification> notifications = [];

@@ -8,78 +8,109 @@
 @inject AuthenticationStateProvider AuthState
 @inject NavigationManager Nav
 
-<PageTitle>Apply for Product</PageTitle>
+<PageTitle>Apply - BankPal</PageTitle>
 
-<div>
-    <h2>Apply for @(product?.Name ?? "Product")</h2>
-
-    @if (message != null)
-    {
-        <div class="alert @(isError ? "alert-danger" : "alert-success")">@message</div>
-    }
-
-    @if (needsProfile)
-    {
-        <div class="alert alert-warning">
-            Please <a href="/customer/profile">complete your profile</a> before applying.
-        </div>
-    }
-    else if (product != null && !needsProfile)
-    {
-        <div class="card shadow-sm mb-4">
-            <div class="card-body">
-                <h5>@product.Name</h5>
-                <span class="badge bg-secondary">@product.Category</span>
-                <p class="mt-2">@product.Description</p>
-            </div>
-        </div>
-
-        @if (!submitted)
-        {
-            <div class="card shadow-sm">
-                <div class="card-body">
-                    <p>By clicking Apply, you confirm you wish to apply for the <strong>@product.Name</strong>.</p>
-                    <p class="text-muted small">You will be required to upload KYC documents after submitting.</p>
-                    <button class="btn btn-primary" @onclick="SubmitApplication">Submit Application</button>
-                    <a href="/customer/products" class="btn btn-outline-secondary ms-2">Cancel</a>
-                </div>
-            </div>
-        }
-    }
+<div class="page-head">
+    <div>
+        <h1>Apply for @(product?.Name ?? "a product")</h1>
+        <p class="text-muted mb-0">Review the product and confirm your application.</p>
+    </div>
 </div>
+
+@if (message != null)
+{
+    <div class="alert alert-danger">@message</div>
+}
+
+@if (!loaded)
+{
+    <p class="text-muted">Loading...</p>
+}
+else if (product == null)
+{
+    <div class="alert alert-danger">This product could not be found.</div>
+    <a href="/customer/products" class="btn btn-outline-secondary btn-sm">Back to products</a>
+}
+else if (profile == null)
+{
+    <div class="card">
+        <div class="card-body">
+            <h3 class="card-title">Complete your profile first</h3>
+            <p class="text-muted">We need your personal details before you can apply.</p>
+            <a href="/customer/profile" class="btn btn-primary btn-sm">Go to profile</a>
+        </div>
+    </div>
+}
+else if (existing != null)
+{
+    <div class="card">
+        <div class="card-body">
+            <h3 class="card-title">You already have an application for this product</h3>
+            <p class="text-muted">Its current status is <StatusBadge Status="existing.Status" />.</p>
+            <a href="/customer/applications/@existing.Id" class="btn btn-primary btn-sm">View application</a>
+        </div>
+    </div>
+}
+else
+{
+    <div class="card">
+        <div class="card-body">
+            <span class="eyebrow">@product.Category</span>
+            <h3 class="card-title">@product.Name</h3>
+            <p class="text-muted">@product.Description</p>
+            <hr />
+            <p class="mb-3">After you submit, you will be asked to upload your KYC documents so the application can be reviewed.</p>
+            <button class="btn btn-primary" @onclick="SubmitApplication" disabled="@submitting">Submit application</button>
+            <a href="/customer/products" class="btn btn-outline-secondary ms-2">Cancel</a>
+        </div>
+    </div>
+}
 
 @code {
     [Parameter] public int ProductId { get; set; }
     private Product? product;
-    private bool needsProfile;
-    private bool submitted;
-    private string? message;
-    private bool isError;
-    private string userId = string.Empty;
     private CustomerProfile? profile;
+    private ProductApplication? existing;
+    private bool loaded;
+    private bool submitting;
+    private string? message;
 
     protected override async Task OnInitializedAsync()
     {
         var auth = await AuthState.GetAuthenticationStateAsync();
-        userId = auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? string.Empty;
-        product = await Db.Products.FindAsync(ProductId);
+        var userId = auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? string.Empty;
+        product = await Db.Products.FirstOrDefaultAsync(p => p.Id == ProductId && p.IsActive);
         profile = await Db.CustomerProfiles.FirstOrDefaultAsync(x => x.UserId == userId);
-        needsProfile = profile == null;
+        if (profile != null && product != null)
+        {
+            existing = await Db.ProductApplications.FirstOrDefaultAsync(a =>
+                a.CustomerProfileId == profile.Id &&
+                a.ProductId == ProductId &&
+                a.Status != ApplicationStatus.Rejected);
+        }
+        loaded = true;
     }
 
     private async Task SubmitApplication()
     {
-        if (profile == null || product == null) return;
-        var app = new ProductApplication
+        if (profile == null || product == null || existing != null || submitting) return;
+        submitting = true;
+        try
         {
-            CustomerProfileId = profile.Id,
-            ProductId = product.Id,
-            Status = ApplicationStatus.Submitted
-        };
-        Db.ProductApplications.Add(app);
-        await Db.SaveChangesAsync();
-        submitted = true;
-        message = "Application submitted successfully! Please upload your KYC documents.";
-        Nav.NavigateTo($"/customer/applications/{app.Id}");
+            var app = new ProductApplication
+            {
+                CustomerProfileId = profile.Id,
+                ProductId = product.Id,
+                Status = ApplicationStatus.Submitted
+            };
+            Db.ProductApplications.Add(app);
+            await Db.SaveChangesAsync();
+            Nav.NavigateTo($"/customer/applications/{app.Id}");
+        }
+        catch
+        {
+            message = "The application could not be submitted. Please try again.";
+            submitting = false;
+        }
     }
 }

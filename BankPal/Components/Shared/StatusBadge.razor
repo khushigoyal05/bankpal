@@ -1,9 +1,19 @@
 @using BankPal.Models
 
-<span class="badge @CssClass">@Status</span>
+<span class="badge @CssClass">@Label(Status)</span>
 
 @code {
     [Parameter, EditorRequired] public ApplicationStatus Status { get; set; }
+
+    public static string Label(ApplicationStatus status) => status switch
+    {
+        ApplicationStatus.Submitted => "Submitted",
+        ApplicationStatus.UnderReview => "Under review",
+        ApplicationStatus.KycVerified => "KYC verified",
+        ApplicationStatus.Approved => "Approved",
+        ApplicationStatus.Rejected => "Rejected",
+        _ => status.ToString()
+    };
 
     private string CssClass => Status switch
     {

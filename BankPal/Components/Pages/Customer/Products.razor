@@ -4,34 +4,32 @@
 @using BankPal.Data
 @using BankPal.Models
 @inject ApplicationDbContext Db
-@inject NavigationManager Nav
 
-<PageTitle>Banking Products</PageTitle>
+<PageTitle>Products - BankPal</PageTitle>
 
-<div>
-    <h2>Banking Products</h2>
-    <p class="text-muted">Choose a product to apply for.</p>
+<div class="page-head">
+    <div>
+        <h1>Products</h1>
+        <p class="text-muted mb-0">Choose a product to apply for.</p>
+    </div>
+</div>
 
-    <div class="row g-4">
-        @foreach (var product in products)
-        {
-            <div class="col-md-4">
-                <div class="card h-100 shadow-sm">
-                    <div class="card-body">
-                        <h5 class="card-title">
-                            @(product.Category == "account" ? "🏦" : product.Category == "loan" ? "💰" : "💳")
-                            @product.Name
-                        </h5>
-                        <span class="badge bg-secondary mb-2">@product.Category</span>
-                        <p class="card-text">@product.Description</p>
-                    </div>
-                    <div class="card-footer">
-                        <a href="/customer/apply/@product.Id" class="btn btn-primary w-100">Apply Now</a>
-                    </div>
+<div class="row g-3">
+    @foreach (var product in products)
+    {
+        <div class="col-md-6 col-lg-4">
+            <div class="card h-100">
+                <div class="card-body">
+                    <span class="eyebrow">@product.Category</span>
+                    <h3 class="card-title">@product.Name</h3>
+                    <p class="text-muted mb-0">@product.Description</p>
+                </div>
+                <div class="card-footer">
+                    <a href="/customer/apply/@product.Id" class="btn btn-primary btn-sm">Apply</a>
                 </div>
             </div>
-        }
-    </div>
+        </div>
+    }
 </div>
 
 @code {

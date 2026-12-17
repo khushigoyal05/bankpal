@@ -10,79 +10,112 @@
 @inject IFileStore FileStore
 @inject ILogger<ApplicationDetail> Logger
 
-<PageTitle>Application Detail</PageTitle>
+<PageTitle>Application - BankPal</PageTitle>
 
-<div>
-    @if (application == null)
-    {
-        <div class="alert alert-danger">Application not found.</div>
-        return;
-    }
+@if (application == null)
+{
+    <div class="alert alert-danger">Application not found.</div>
+    <a href="/customer/applications" class="btn btn-outline-secondary btn-sm">Back to applications</a>
+    return;
+}
 
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <h2>@application.Product.Name Application</h2>
-        <StatusBadge Status="application.Status" />
+<div class="page-head">
+    <div>
+        <h1>@application.Product.Name</h1>
+        <p class="text-muted mb-0">Application #@application.Id &middot; submitted @application.CreatedAt.ToIstDate()</p>
     </div>
+    <StatusBadge Status="application.Status" />
+</div>
 
-    @if (application.Notes != null)
-    {
-        <div class="alert alert-info"><strong>Admin notes:</strong> @application.Notes</div>
-    }
+@if (application.Status == ApplicationStatus.Rejected)
+{
+    <div class="alert alert-danger">This application was not approved.</div>
+}
+else
+{
+    <ol class="stepper">
+        @foreach (var step in Steps)
+        {
+            var state = application.Status == ApplicationStatus.Approved || (int)step < (int)application.Status
+                ? "done"
+                : step == application.Status ? "current" : "";
+            <li class="@state"><span class="stepper-label">@StatusBadge.Label(step)</span></li>
+        }
+    </ol>
+}
 
-    <div class="card shadow-sm mb-4">
-        <div class="card-header"><strong>KYC Documents</strong></div>
+@if (!string.IsNullOrWhiteSpace(application.Notes))
+{
+    <div class="card mb-3">
         <div class="card-body">
-            @if (docs.Count == 0)
-            {
-                <p class="text-muted">No documents uploaded yet.</p>
-            }
-            else
-            {
-                <table class="table table-sm">
-                    <thead><tr><th>Type</th><th>File</th><th>Status</th><th></th></tr></thead>
-                    <tbody>
-                        @foreach (var doc in docs)
-                        {
-                            <tr>
-                                <td>@doc.DocumentType</td>
-                                <td>@doc.FileName</td>
-                                <td><span class="badge @(doc.VerificationStatus == VerificationStatus.Verified ? "bg-success" : doc.VerificationStatus == VerificationStatus.Rejected ? "bg-danger" : "bg-warning text-dark")">@doc.VerificationStatus</span></td>
-                                <td><a href="@downloadUrls.GetValueOrDefault(doc.Id, "#")" target="_blank" class="btn btn-sm btn-outline-secondary">Download</a></td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            }
+            <span class="eyebrow">Note from the bank</span>
+            <p class="mb-0">@application.Notes</p>
+        </div>
+    </div>
+}
 
-            @if (application.Status == ApplicationStatus.Submitted || application.Status == ApplicationStatus.UnderReview)
+<div class="card mb-3">
+    <div class="card-header">KYC documents</div>
+    @if (docs.Count == 0)
+    {
+        <div class="card-body text-muted">No documents uploaded yet.</div>
+    }
+    else
+    {
+        <div class="overflow-auto">
+            <table class="table align-middle mb-0">
+                <thead><tr><th>Document</th><th>File</th><th>Status</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var doc in docs)
+                    {
+                        <tr>
+                            <td>@doc.DocumentType.ToString().Humanize()</td>
+                            <td>@doc.FileName</td>
+                            <td><span class="badge @(doc.VerificationStatus == VerificationStatus.Verified ? "bg-success" : doc.VerificationStatus == VerificationStatus.Rejected ? "bg-danger" : "bg-warning text-dark")">@doc.VerificationStatus</span></td>
+                            <td class="text-end"><a href="@downloadUrls.GetValueOrDefault(doc.Id, "#")" target="_blank" class="btn btn-sm btn-outline-secondary">Download</a></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@if (application.Status == ApplicationStatus.Submitted || application.Status == ApplicationStatus.UnderReview)
+{
+    <div class="card">
+        <div class="card-header">Upload a document</div>
+        <div class="card-body">
+            @if (uploadMessage != null)
             {
-                <hr />
-                <h6>Upload a Document</h6>
-                @if (uploadMessage != null)
-                {
-                    <div class="alert @(uploadError ? "alert-danger" : "alert-success")">@uploadMessage</div>
-                }
-                <div class="mb-2">
-                    <label class="form-label">Document Type</label>
+                <div class="alert @(uploadError ? "alert-danger" : "alert-success")">@uploadMessage</div>
+            }
+            <div class="row g-3 align-items-end">
+                <div class="col-md-4">
+                    <label class="form-label">Document type</label>
                     <select class="form-select" @bind="selectedDocType">
                         @foreach (var dt in Enum.GetValues<DocumentType>())
                         {
-                            <option value="@dt">@dt</option>
+                            <option value="@dt">@dt.ToString().Humanize()</option>
                         }
                     </select>
                 </div>
-                <div class="mb-2">
-                    <label class="form-label">File (PDF, JPG, PNG — max 5MB)</label>
-                    <InputFile OnChange="HandleFileSelected" accept=".pdf,.jpg,.jpeg,.png" />
+                <div class="col-md-5">
+                    <label class="form-label">File</label>
+                    <InputFile OnChange="HandleFileSelected" accept=".pdf,.jpg,.jpeg,.png" class="form-control" />
                 </div>
-                <button class="btn btn-primary" @onclick="UploadDocument" disabled="@(selectedFile == null)">Upload</button>
-            }
+                <div class="col-md-3">
+                    <button class="btn btn-primary w-100" @onclick="UploadDocument" disabled="@(selectedFile == null)">Upload</button>
+                </div>
+            </div>
+            <p class="form-hint mt-2 mb-0">PDF, JPG or PNG, up to 5 MB.</p>
         </div>
     </div>
-</div>
+}
 
 @code {
     [Parameter] public int Id { get; set; }
+    private static readonly ApplicationStatus[] Steps = [ApplicationStatus.Submitted, ApplicationStatus.UnderReview, ApplicationStatus.KycVerified, ApplicationStatus.Approved];
     private ProductApplication? application;
     private List<KycDocument> docs = [];
     private Dictionary<int, string> downloadUrls = [];

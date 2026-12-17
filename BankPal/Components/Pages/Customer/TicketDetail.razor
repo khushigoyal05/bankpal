@@ -7,45 +7,47 @@
 @inject ApplicationDbContext Db
 @inject AuthenticationStateProvider AuthState
 
-<PageTitle>Ticket Detail</PageTitle>
+<PageTitle>Support request - BankPal</PageTitle>
 
-<div>
-    @if (ticket == null)
-    {
-        <div class="alert alert-danger">Ticket not found.</div>
-        return;
-    }
+@if (ticket == null)
+{
+    <div class="alert alert-danger">Support request not found.</div>
+    <a href="/customer/tickets" class="btn btn-outline-secondary btn-sm">Back to support</a>
+    return;
+}
 
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <h2>@ticket.Subject</h2>
-        <span class="badge @StatusBadge(ticket.Status) fs-6">@ticket.Status</span>
+<div class="page-head">
+    <div>
+        <h1>@ticket.Subject</h1>
+        <p class="text-muted mb-0">Raised @ticket.CreatedAt.ToIst()</p>
     </div>
+    <span class="badge @StatusBadge(ticket.Status)">@ticket.Status.ToString().Humanize()</span>
+</div>
 
-    <div class="card shadow-sm mb-4">
-        <div class="card-body" style="max-height:400px;overflow-y:auto">
-            @foreach (var msg in ticket.Messages.OrderBy(m => m.SentAt))
-            {
-                var isMe = msg.SenderId == userId;
-                <div class="d-flex @(isMe ? "justify-content-end" : "justify-content-start") mb-2">
-                    <div class="p-3 rounded @(isMe ? "bg-primary text-white" : "bg-light border")" style="max-width:70%">
-                        <div class="small mb-1">@(isMe ? "You" : "Support Agent") · @msg.SentAt.ToString("dd MMM HH:mm")</div>
-                        @msg.Content
-                    </div>
-                </div>
-            }
-        </div>
-        @if (ticket.Status != TicketStatus.Closed && ticket.Status != TicketStatus.Resolved)
+<div class="card mb-3">
+    <div class="card-body conversation">
+        @foreach (var msg in ticket.Messages.OrderBy(m => m.SentAt))
         {
-            <div class="card-footer">
-                <div class="input-group">
-                    <textarea class="form-control" @bind="replyText" rows="2" placeholder="Type your reply..."></textarea>
-                    <button class="btn btn-primary" @onclick="SendReply">Send</button>
+            var isMe = msg.SenderId == userId;
+            <div class="bubble-row @(isMe ? "me" : "them")">
+                <div class="bubble @(isMe ? "me" : "them")">
+                    <div class="bubble-meta">@(isMe ? "You" : "Support") &middot; @msg.SentAt.ToIstTime()</div>
+                    <div class="bubble-text">@msg.Content</div>
                 </div>
             </div>
         }
     </div>
-    <a href="/customer/tickets" class="btn btn-outline-secondary">← Back to Tickets</a>
+    @if (ticket.Status != TicketStatus.Closed && ticket.Status != TicketStatus.Resolved)
+    {
+        <div class="card-footer">
+            <div class="input-group">
+                <textarea class="form-control" @bind="replyText" rows="2" maxlength="5000" placeholder="Write a reply"></textarea>
+                <button class="btn btn-primary" @onclick="SendReply">Send</button>
+            </div>
+        </div>
+    }
 </div>
+<a href="/customer/tickets" class="btn btn-outline-secondary btn-sm">Back to support</a>
 
 @code {
     [Parameter] public int Id { get; set; }
@@ -65,7 +67,7 @@
     private async Task SendReply()
     {
         if (string.IsNullOrWhiteSpace(replyText) || ticket == null) return;
-        var msg = new TicketMessage { TicketId = Id, SenderId = userId, Content = replyText };
+        var msg = new TicketMessage { TicketId = Id, SenderId = userId, Content = replyText.Trim() };
         Db.TicketMessages.Add(msg);
         ticket.UpdatedAt = DateTime.UtcNow;
         await Db.SaveChangesAsync();

@@ -1,5 +1,6 @@
 @page "/customer/profile"
 @attribute [Authorize(Roles = "Customer")]
+@using System.ComponentModel.DataAnnotations
 @using Microsoft.AspNetCore.Authorization
 @using Microsoft.EntityFrameworkCore
 @using BankPal.Data
@@ -7,48 +8,58 @@
 @inject ApplicationDbContext Db
 @inject AuthenticationStateProvider AuthState
 
-<PageTitle>My Profile</PageTitle>
+<PageTitle>Profile - BankPal</PageTitle>
 
-<div>
-    <h2>My Profile</h2>
+<div class="page-head">
+    <div>
+        <h1>Profile</h1>
+        <p class="text-muted mb-0">Your details are used to process product applications.</p>
+    </div>
+</div>
 
-    @if (message != null)
-    {
-        <div class="alert @(isError ? "alert-danger" : "alert-success")">@message</div>
-    }
+@if (message != null)
+{
+    <div class="alert @(isError ? "alert-danger" : "alert-success")">@message</div>
+}
 
-    @if (profile == null && !loading)
-    {
-        <div class="alert alert-info">No profile found. Please create your profile below.</div>
-    }
+@if (profile == null && !loading)
+{
+    <div class="alert alert-info">Complete your profile to apply for products.</div>
+}
 
-    <div class="card shadow-sm">
-        <div class="card-body">
-            <EditForm Model="form" OnValidSubmit="SaveProfile">
-                <DataAnnotationsValidator />
-                <ValidationSummary class="text-danger" />
+<div class="card">
+    <div class="card-body">
+        <EditForm Model="form" OnValidSubmit="SaveProfile">
+            <DataAnnotationsValidator />
 
-                <div class="mb-3">
-                    <label class="form-label">Date of Birth</label>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label">Date of birth</label>
                     <InputDate @bind-Value="form.DateOfBirth" class="form-control" />
+                    <ValidationMessage For="() => form.DateOfBirth" class="text-danger small" />
                 </div>
-                <div class="mb-3">
-                    <label class="form-label">Phone</label>
+                <div class="col-md-6">
+                    <label class="form-label">Mobile number</label>
                     <InputText @bind-Value="form.Phone" class="form-control" placeholder="10-digit mobile number" />
+                    <ValidationMessage For="() => form.Phone" class="text-danger small" />
                 </div>
-                <div class="mb-3">
+                <div class="col-12">
                     <label class="form-label">Address</label>
                     <InputTextArea @bind-Value="form.Address" class="form-control" rows="3" />
+                    <ValidationMessage For="() => form.Address" class="text-danger small" />
                 </div>
-                <div class="mb-3">
-                    <label class="form-label">PAN Number</label>
+                <div class="col-md-6">
+                    <label class="form-label">PAN</label>
                     <InputText @bind-Value="form.PanNumber" class="form-control" placeholder="ABCDE1234F" />
-                    <div class="form-text">Your PAN is stored securely and never shared.</div>
+                    <ValidationMessage For="() => form.PanNumber" class="text-danger small" />
+                    <div class="form-text">Shown only in masked form to bank staff.</div>
                 </div>
+            </div>
 
-                <button type="submit" class="btn btn-primary">Save Profile</button>
-            </EditForm>
-        </div>
+            <div class="mt-4">
+                <button type="submit" class="btn btn-primary">Save profile</button>
+            </div>
+        </EditForm>
     </div>
 </div>
 
@@ -77,6 +88,13 @@
 
     private async Task SaveProfile()
     {
+        if (form.DateOfBirth > DateOnly.FromDateTime(DateTime.UtcNow).AddYears(-18))
+        {
+            message = "You must be at least 18 years old to hold a bank product.";
+            isError = true;
+            return;
+        }
+
         try
         {
             if (profile == null)
@@ -85,30 +103,37 @@
                 Db.CustomerProfiles.Add(profile);
             }
             profile.DateOfBirth = form.DateOfBirth;
-            profile.Phone = form.Phone;
-            profile.Address = form.Address;
-            profile.PanNumber = form.PanNumber;
+            profile.Phone = form.Phone.Trim();
+            profile.Address = form.Address.Trim();
+            profile.PanNumber = form.PanNumber.Trim().ToUpperInvariant();
             profile.UpdatedAt = DateTime.UtcNow;
             await Db.SaveChangesAsync();
-            message = "Profile saved successfully.";
+            form.PanNumber = profile.PanNumber;
+            message = "Profile saved.";
             isError = false;
         }
         catch
         {
-            message = "Failed to save profile. Please try again.";
+            message = "The profile could not be saved. Please try again.";
             isError = true;
         }
     }
 
     private class ProfileForm
     {
-        [System.ComponentModel.DataAnnotations.Required]
+        [Required(ErrorMessage = "Enter your date of birth.")]
         public DateOnly DateOfBirth { get; set; } = new DateOnly(1990, 1, 1);
-        [System.ComponentModel.DataAnnotations.MaxLength(15)]
+
+        [Required(ErrorMessage = "Enter your mobile number.")]
+        [RegularExpression(@"^[6-9]\d{9}$", ErrorMessage = "Enter a valid 10-digit mobile number.")]
         public string Phone { get; set; } = string.Empty;
-        [System.ComponentModel.DataAnnotations.MaxLength(500)]
+
+        [Required(ErrorMessage = "Enter your address.")]
+        [MaxLength(500)]
         public string Address { get; set; } = string.Empty;
-        [System.ComponentModel.DataAnnotations.MaxLength(10)]
+
+        [Required(ErrorMessage = "Enter your PAN.")]
+        [RegularExpression(@"^[A-Za-z]{5}[0-9]{4}[A-Za-z]$", ErrorMessage = "Enter a valid PAN, for example ABCDE1234F.")]
         public string PanNumber { get; set; } = string.Empty;
     }
 }
