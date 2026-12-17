@@ -1,108 +1,61 @@
 ﻿@implements IDisposable
 @inject NavigationManager NavigationManager
 
-<div class="top-row ps-3 navbar navbar-dark">
-    <div class="container-fluid">
-        <a class="navbar-brand" href="">🏦 BankPal</a>
-    </div>
-</div>
+<header class="site-header">
+    <div class="container site-header-inner">
+        <a class="brand" href="">BankPal</a>
 
-<input type="checkbox" title="Navigation menu" class="navbar-toggler" />
+        <input type="checkbox" id="nav-toggle" class="nav-toggle" title="Toggle navigation" />
+        <label for="nav-toggle" class="nav-burger" aria-label="Menu"><span></span><span></span><span></span></label>
 
-<div class="nav-scrollable" onclick="document.querySelector('.navbar-toggler').click()">
-    <nav class="flex-column">
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="" Match="NavLinkMatch.All">
-                <span class="bi bi-house-door-fill-nav-menu" aria-hidden="true"></span> Home
-            </NavLink>
+        <div class="site-menu">
+            <nav class="site-nav" aria-label="Main" onclick="document.getElementById('nav-toggle').checked = false">
+                <AuthorizeView Roles="Customer">
+                    <NavLink class="nav-link" href="customer/products">Products</NavLink>
+                    <NavLink class="nav-link" href="customer/applications">Applications</NavLink>
+                    <NavLink class="nav-link" href="customer/tickets">Support</NavLink>
+                    <NavLink class="nav-link" href="customer/notifications">Notifications</NavLink>
+                    <NavLink class="nav-link" href="customer/profile">Profile</NavLink>
+                </AuthorizeView>
+
+                <AuthorizeView Roles="Agent">
+                    <NavLink class="nav-link" href="agent/tickets">Ticket queue</NavLink>
+                </AuthorizeView>
+
+                <AuthorizeView Roles="Admin">
+                    <NavLink class="nav-link" href="admin/applications">Applications</NavLink>
+                    <NavLink class="nav-link" href="agent/tickets">Tickets</NavLink>
+                    <NavLink class="nav-link" href="admin/users">Users</NavLink>
+                </AuthorizeView>
+            </nav>
+
+            <div class="site-user">
+                <AuthorizeView>
+                    <Authorized>
+                        <details class="user-menu">
+                            <summary>
+                                <span class="user-name">@context.User.Identity?.Name</span>
+                                <span class="user-role">@RoleLabel(context.User)</span>
+                            </summary>
+                            <div class="user-menu-panel">
+                                <NavLink class="menu-item" href="Account/Manage">Account settings</NavLink>
+                                <form action="Account/Logout" method="post">
+                                    <AntiforgeryToken />
+                                    <input type="hidden" name="ReturnUrl" value="@currentUrl" />
+                                    <button type="submit" class="menu-item">Sign out</button>
+                                </form>
+                            </div>
+                        </details>
+                    </Authorized>
+                    <NotAuthorized>
+                        <a class="menu-link" href="Account/Login">Sign in</a>
+                        <a class="btn-register" href="Account/Register">Register</a>
+                    </NotAuthorized>
+                </AuthorizeView>
+            </div>
         </div>
-
-        <AuthorizeView Roles="Customer">
-            <div class="nav-item px-3">
-                <NavLink class="nav-link" href="customer/profile">
-                    <span class="bi bi-person-fill-nav-menu" aria-hidden="true"></span> My Profile
-                </NavLink>
-            </div>
-            <div class="nav-item px-3">
-                <NavLink class="nav-link" href="customer/products">
-                    <span class="bi bi-grid-fill-nav-menu" aria-hidden="true"></span> Products
-                </NavLink>
-            </div>
-            <div class="nav-item px-3">
-                <NavLink class="nav-link" href="customer/applications">
-                    <span class="bi bi-file-earmark-text-fill-nav-menu" aria-hidden="true"></span> My Applications
-                </NavLink>
-            </div>
-            <div class="nav-item px-3">
-                <NavLink class="nav-link" href="customer/tickets">
-                    <span class="bi bi-chat-dots-fill-nav-menu" aria-hidden="true"></span> Support Tickets
-                </NavLink>
-            </div>
-            <div class="nav-item px-3">
-                <NavLink class="nav-link" href="customer/notifications">
-                    <span class="bi bi-bell-fill-nav-menu" aria-hidden="true"></span> Notifications
-                </NavLink>
-            </div>
-        </AuthorizeView>
-
-        <AuthorizeView Roles="Agent">
-            <div class="nav-item px-3">
-                <NavLink class="nav-link" href="agent/tickets">
-                    <span class="bi bi-headset-nav-menu" aria-hidden="true"></span> Ticket Queue
-                </NavLink>
-            </div>
-        </AuthorizeView>
-
-        <AuthorizeView Roles="Admin">
-            <div class="nav-item px-3">
-                <NavLink class="nav-link" href="admin/applications">
-                    <span class="bi bi-clipboard-data-fill-nav-menu" aria-hidden="true"></span> Applications
-                </NavLink>
-            </div>
-            <div class="nav-item px-3">
-                <NavLink class="nav-link" href="agent/tickets">
-                    <span class="bi bi-headset-nav-menu" aria-hidden="true"></span> Tickets
-                </NavLink>
-            </div>
-            <div class="nav-item px-3">
-                <NavLink class="nav-link" href="admin/users">
-                    <span class="bi bi-people-fill-nav-menu" aria-hidden="true"></span> Users
-                </NavLink>
-            </div>
-        </AuthorizeView>
-
-        <AuthorizeView>
-            <Authorized>
-                <div class="nav-item px-3">
-                    <NavLink class="nav-link" href="Account/Manage">
-                        <span class="bi bi-gear-fill-nav-menu" aria-hidden="true"></span> Account
-                    </NavLink>
-                </div>
-                <div class="nav-item px-3">
-                    <form action="Account/Logout" method="post">
-                        <AntiforgeryToken />
-                        <input type="hidden" name="ReturnUrl" value="@currentUrl" />
-                        <button type="submit" class="nav-link">
-                            <span class="bi bi-arrow-bar-left-nav-menu" aria-hidden="true"></span> Logout
-                        </button>
-                    </form>
-                </div>
-            </Authorized>
-            <NotAuthorized>
-                <div class="nav-item px-3">
-                    <NavLink class="nav-link" href="Account/Register">
-                        <span class="bi bi-person-nav-menu" aria-hidden="true"></span> Register
-                    </NavLink>
-                </div>
-                <div class="nav-item px-3">
-                    <NavLink class="nav-link" href="Account/Login">
-                        <span class="bi bi-person-badge-nav-menu" aria-hidden="true"></span> Login
-                    </NavLink>
-                </div>
-            </NotAuthorized>
-        </AuthorizeView>
-    </nav>
-</div>
+    </div>
+</header>
 
 @code {
     private string? currentUrl;
@@ -118,6 +71,9 @@
         currentUrl = NavigationManager.ToBaseRelativePath(e.Location);
         StateHasChanged();
     }
+
+    private static string RoleLabel(System.Security.Claims.ClaimsPrincipal user) =>
+        string.Join(", ", user.FindAll(System.Security.Claims.ClaimTypes.Role).Select(c => c.Value));
 
     public void Dispose()
     {
