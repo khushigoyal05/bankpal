@@ -154,6 +154,13 @@
         {
             newStatus = ticket.Status;
             insight = ticket.AiInsight;
+            if (insight is { Sentiment: "unknown" })
+            {
+                // A failed analysis saved by an earlier version; discard it so the agent can retry.
+                Db.AiInsights.Remove(insight);
+                await Db.SaveChangesAsync();
+                insight = null;
+            }
             if (insight != null)
                 ParseNextBestActions();
         }
@@ -174,6 +181,12 @@
                 m.SentAt));
 
             var result = await AiAssistant.AnalyzeTicketAsync(ticket.Subject, msgs);
+
+            if (result.Error != null)
+            {
+                aiError = $"{result.Error} Please click the button again in a few seconds.";
+                return;
+            }
 
             if (insight == null)
             {

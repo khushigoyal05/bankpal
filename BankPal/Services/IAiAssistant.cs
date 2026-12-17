@@ -7,7 +7,8 @@ public record AiInsightResult(
     string Sentiment,
     string SuggestedReply,
     List<string> NextBestActions,
-    string ModelUsed);
+    string ModelUsed,
+    string? Error = null);
 
 public interface IAiAssistant
 {

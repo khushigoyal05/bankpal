@@ -66,10 +66,15 @@ public partial class OpenRouterAiAssistant(IConfiguration config, ILogger<OpenRo
             {
                 var errorBody = await response.Content.ReadAsStringAsync();
                 logger.LogWarning("AI endpoint returned {Status}: {Body}", response.StatusCode, errorBody);
-                if (attempt == 0) return await CallWithRetry(baseUrl, apiKey, model, userContent, 1);
-                var detail = string.IsNullOrEmpty(apiKey)
-                    ? "No API key configured."
-                    : $"{(int)response.StatusCode} {response.StatusCode}: {Truncate(errorBody, 300)}";
+                var status = (int)response.StatusCode;
+                if ((status == 429 || status >= 500) && attempt < 2)
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(2 * (attempt + 1)));
+                    return await CallWithRetry(baseUrl, apiKey, model, userContent, attempt + 1);
+                }
+                var detail = string.IsNullOrEmpty(apiKey) ? "No AI API key is configured."
+                    : status is 429 or 503 ? "The AI service is busy or rate-limited."
+                    : $"The AI service returned an error ({status}).";
                 return Fallback(model, detail);
             }
 
@@ -89,7 +94,7 @@ public partial class OpenRouterAiAssistant(IConfiguration config, ILogger<OpenRo
         {
             logger.LogError(ex, "AI call failed on attempt {Attempt}", attempt);
             if (attempt == 0) return await CallWithRetry(baseUrl, apiKey, model, userContent, 1);
-            return Fallback(model, $"Request error: {ex.Message}");
+            return Fallback(model, "Could not reach the AI service.");
         }
     }
 
@@ -124,12 +129,8 @@ public partial class OpenRouterAiAssistant(IConfiguration config, ILogger<OpenRo
     }
 
     private static AiInsightResult Fallback(string model, string? detail = null) =>
-        new(detail is null ? "AI analysis is currently unavailable."
-            : $"AI analysis is currently unavailable. ({detail})",
-            "unknown", string.Empty, [], model);
-
-    private static string Truncate(string s, int max) =>
-        s.Length <= max ? s : s[..max] + "…";
+        new(string.Empty, "unknown", string.Empty, [], model,
+            detail ?? "The AI service returned a response that could not be read.");
 
     private static string MaskPii(string text)
     {
