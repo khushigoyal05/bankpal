@@ -8,6 +8,7 @@
 @inject ApplicationDbContext Db
 @inject AuthenticationStateProvider AuthState
 @inject IFileStore FileStore
+@inject ILogger<ApplicationDetail> Logger
 
 <PageTitle>Application Detail</PageTitle>
 
@@ -149,14 +150,17 @@
 
         try
         {
-            await using var stream = selectedFile.OpenReadStream(MaxFileSizeBytes);
+            // The browser file stream is not seekable, so buffer it (max 5MB) before validating.
+            using var buffer = new MemoryStream();
+            await using (var browserStream = selectedFile.OpenReadStream(MaxFileSizeBytes))
+                await browserStream.CopyToAsync(buffer);
+            buffer.Position = 0;
 
-            // Magic byte validation
             var header = new byte[4];
-            await stream.ReadAsync(header);
-            stream.Seek(0, SeekOrigin.Begin);
+            var read = await buffer.ReadAsync(header);
+            buffer.Position = 0;
 
-            if (!IsValidMagicBytes(header, ext))
+            if (read < 4 || !IsValidMagicBytes(header, ext))
             {
                 uploadMessage = "File content does not match the declared type.";
                 uploadError = true;
@@ -164,9 +168,14 @@
             }
 
             var profile = await Db.CustomerProfiles.FirstOrDefaultAsync(p => p.UserId == userId);
-            if (profile == null) return;
+            if (profile == null)
+            {
+                uploadMessage = "Please complete your profile before uploading documents.";
+                uploadError = true;
+                return;
+            }
 
-            var storageKey = await FileStore.SaveAsync("kyc", selectedFile.Name, stream, selectedFile.ContentType);
+            var storageKey = await FileStore.SaveAsync("kyc", selectedFile.Name, buffer, selectedFile.ContentType);
             var doc = new KycDocument
             {
                 CustomerProfileId = profile.Id,
@@ -187,8 +196,9 @@
             uploadMessage = "Document uploaded successfully.";
             uploadError = false;
         }
-        catch
+        catch (Exception ex)
         {
+            Logger.LogError(ex, "KYC upload failed for application {ApplicationId}", Id);
             uploadMessage = "Upload failed. Please try again.";
             uploadError = true;
         }

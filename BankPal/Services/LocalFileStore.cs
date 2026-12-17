@@ -1,8 +1,14 @@
 namespace BankPal.Services;
 
-public class LocalFileStore(IWebHostEnvironment env) : IFileStore
+public class LocalFileStore(IWebHostEnvironment env, IConfiguration config) : IFileStore
 {
-    private string RootPath => Path.Combine(env.WebRootPath, "uploads");
+    // Kept outside wwwroot so files are never served statically; downloads go through the authorized endpoint.
+    // /home is the only persisted path on Azure App Service Linux.
+    private string RootPath =>
+        config["FileStore:LocalPath"]
+        ?? (env.IsDevelopment()
+            ? Path.Combine(env.ContentRootPath, "App_Data", "uploads")
+            : "/home/uploads");
 
     public async Task<string> SaveAsync(string containerName, string fileName, Stream content, string contentType)
     {

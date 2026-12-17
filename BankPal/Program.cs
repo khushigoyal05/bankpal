@@ -61,10 +61,10 @@ builder.Services.AddSingleton<IEmailSender<ApplicationUser>, IdentityNoOpEmailSe
 builder.Services.AddScoped<NotificationService>();
 builder.Services.AddScoped<IAiAssistant, OpenRouterAiAssistant>();
 
-if (builder.Environment.IsDevelopment())
-    builder.Services.AddScoped<IFileStore, LocalFileStore>();
-else
+if (!string.IsNullOrWhiteSpace(builder.Configuration["AzureBlobStorage:ConnectionString"]))
     builder.Services.AddScoped<IFileStore, AzureBlobFileStore>();
+else
+    builder.Services.AddScoped<IFileStore, LocalFileStore>();
 
 // Rate limiting
 builder.Services.AddMemoryCache();
@@ -123,7 +123,7 @@ app.MapGet("/api/files/download", async (
     });
     await db.SaveChangesAsync();
 
-    var stream = await fileStore.GetAsync(doc.Application?.Id.ToString() ?? "kyc", key);
+    var stream = await fileStore.GetAsync("kyc", key);
     if (stream == null) return Results.NotFound();
 
     return Results.Stream(stream, doc.ContentType, doc.FileName);
