@@ -200,6 +200,6 @@ The `IFileStore` and `IAiAssistant` interfaces mean the cloud provider is swappa
 dotnet test
 ```
 
-Tests (19) cover:
+Tests (18) cover:
 - Application status state machine (valid and invalid transitions, terminal states)
 - AI response parsing (JSON, markdown code fences, invalid output) and PII masking
