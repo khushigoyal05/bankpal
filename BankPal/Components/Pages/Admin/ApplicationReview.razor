@@ -34,7 +34,8 @@
             <div class="card shadow-sm mb-4">
                 <div class="card-header">Customer Details</div>
                 <div class="card-body">
-                    <p><strong>User ID:</strong> @application.CustomerProfile.UserId</p>
+                    <p><strong>Name:</strong> @(customer?.FullName ?? "-")</p>
+                    <p><strong>Email:</strong> @(customer?.Email ?? "-")</p>
                     <p><strong>Phone:</strong> @application.CustomerProfile.Phone</p>
                     <p><strong>Address:</strong> @application.CustomerProfile.Address</p>
                     <p><strong>DOB:</strong> @application.CustomerProfile.DateOfBirth</p>
@@ -120,6 +121,7 @@
     private string? message;
     private bool isError;
     private string adminUserId = string.Empty;
+    private ApplicationUser? customer;
 
     protected override async Task OnInitializedAsync()
     {
@@ -133,6 +135,7 @@
 
         if (application != null)
         {
+            customer = await Db.Users.FirstOrDefaultAsync(u => u.Id == application.CustomerProfile.UserId);
             newStatus = ApplicationStatusTransition.GetAllowedNext(application.Status).FirstOrDefault();
             adminNotes = application.Notes ?? string.Empty;
             docs = await Db.KycDocuments.Where(d => d.ApplicationId == Id).ToListAsync();
@@ -147,6 +150,13 @@
     private async Task UpdateStatus()
     {
         if (application == null) return;
+        if (newStatus == ApplicationStatus.KycVerified &&
+            !docs.Any(d => d.VerificationStatus == VerificationStatus.Verified))
+        {
+            message = "Verify at least one KYC document (use the ✓ button) before marking KYC as verified.";
+            isError = true;
+            return;
+        }
         try
         {
             ApplicationStatusTransition.Validate(application.Status, newStatus);
@@ -194,6 +204,17 @@
             Details = verified ? "Verified" : "Rejected"
         });
         await Db.SaveChangesAsync();
+
+        if (application != null)
+        {
+            await NotificationSvc.NotifyAsync(
+                application.CustomerProfile.UserId,
+                verified ? "Document verified" : "Document rejected",
+                verified
+                    ? $"Your document {doc.FileName} was verified."
+                    : $"Your document {doc.FileName} was rejected. Please upload a clearer copy.");
+        }
+
         message = $"Document {doc.FileName} {(verified ? "verified" : "rejected")}.";
         isError = false;
     }
