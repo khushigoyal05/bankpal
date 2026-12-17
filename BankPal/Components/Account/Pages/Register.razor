@@ -88,6 +88,9 @@
 
         Logger.LogInformation("User created a new account with password.");
 
+        // Must happen before sign-in so the role claim is in the auth cookie.
+        await UserManager.AddToRoleAsync(user, "Customer");
+
         var userId = await UserManager.GetUserIdAsync(user);
         var code = await UserManager.GenerateEmailConfirmationTokenAsync(user);
         code = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(code));
@@ -105,9 +108,6 @@
         }
 
         await SignInManager.SignInAsync(user, isPersistent: false);
-
-        // Assign Customer role to new registrations
-        await UserManager.AddToRoleAsync(user, "Customer");
 
         RedirectManager.RedirectTo(ReturnUrl);
     }
