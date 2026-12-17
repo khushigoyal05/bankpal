@@ -116,6 +116,7 @@ The app runs at `https://localhost:7xxx`. The database is auto-created on first 
 | Customer | customer@bankpal.demo | Demo@12345 |
 | Agent | agent@bankpal.demo | Demo@12345 |
 | Admin | admin@bankpal.demo | Demo@12345 |
+| Customer (self-registered via the Register page) | khushi@bankpal.demo | Demo@12345 |
 
 ---
 
