@@ -5,131 +5,131 @@
 @using System.Text.Json
 @using BankPal.Data
 @using BankPal.Models
-@using BankPal.Services
 @inject ApplicationDbContext Db
 @inject AuthenticationStateProvider AuthState
 @inject IAiAssistant AiAssistant
 @inject NotificationService NotificationSvc
 
-<PageTitle>Ticket Detail - Agent</PageTitle>
+<PageTitle>Ticket - BankPal</PageTitle>
 
-<div>
-    @if (ticket == null)
-    {
-        <div class="alert alert-danger">Ticket not found.</div>
-        return;
-    }
+@if (ticket == null)
+{
+    <div class="alert alert-danger">Ticket not found.</div>
+    <a href="/agent/tickets" class="btn btn-outline-secondary btn-sm">Back to queue</a>
+    return;
+}
 
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <h2>@ticket.Subject</h2>
-        <div>
-            <span class="badge @StatusBadge(ticket.Status) me-2">@ticket.Status</span>
-            <span class="badge @PriorityBadge(ticket.Priority)">@ticket.Priority</span>
+<div class="page-head">
+    <div>
+        <h1>@ticket.Subject</h1>
+        <p class="text-muted mb-0">Ticket #@ticket.Id &middot; @(customerName ?? "Customer") &middot; raised @ticket.CreatedAt.ToIst()</p>
+    </div>
+    <div class="d-flex gap-2">
+        <span class="badge @StatusBadge(ticket.Status)">@ticket.Status.ToString().Humanize()</span>
+        <span class="badge @PriorityBadge(ticket.Priority)">@ticket.Priority priority</span>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-7">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <span>Conversation</span>
+                <div class="d-flex gap-2">
+                    <select class="form-select form-select-sm w-auto" @bind="newStatus" aria-label="Ticket status">
+                        @foreach (var s in Enum.GetValues<TicketStatus>())
+                        {
+                            <option value="@s">@s.ToString().Humanize()</option>
+                        }
+                    </select>
+                    <button class="btn btn-outline-secondary btn-sm" @onclick="UpdateStatus" disabled="@(newStatus == ticket.Status)">Update status</button>
+                </div>
+            </div>
+            <div class="card-body conversation">
+                @foreach (var msg in ticket.Messages.OrderBy(m => m.SentAt))
+                {
+                    var fromAgent = msg.SenderId != ticket.UserId;
+                    <div class="bubble-row @(fromAgent ? "me" : "them")">
+                        <div class="bubble @(msg.SenderId == agentId ? "me" : "them")">
+                            <div class="bubble-meta">@(fromAgent ? (msg.SenderId == agentId ? "You" : "Agent") : "Customer") &middot; @msg.SentAt.ToIstTime()</div>
+                            <div class="bubble-text">@msg.Content</div>
+                        </div>
+                    </div>
+                }
+            </div>
+            <div class="card-footer">
+                <div class="input-group">
+                    <textarea class="form-control" @bind="replyText" rows="3" maxlength="5000" placeholder="Write a reply to the customer"></textarea>
+                    <button class="btn btn-primary" @onclick="SendReply">Send</button>
+                </div>
+            </div>
         </div>
     </div>
 
-    <div class="row">
-        <div class="col-md-6">
-            <div class="card shadow-sm mb-4">
-                <div class="card-header d-flex justify-content-between align-items-center">
-                    <strong>Conversation</strong>
-                    <div>
-                        <select class="form-select form-select-sm d-inline-block w-auto me-2" @bind="newStatus">
-                            @foreach (var s in Enum.GetValues<TicketStatus>())
+    <div class="col-lg-5">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span>AI assistant</span>
+                <button class="btn btn-sm @(insight == null ? "btn-primary" : "btn-outline-secondary")" @onclick="GenerateInsights" disabled="@aiLoading">
+                    @(aiLoading ? "Analysing..." : insight == null ? "Analyse ticket" : "Regenerate")
+                </button>
+            </div>
+            <div class="card-body">
+                @if (aiError != null)
+                {
+                    <div class="alert alert-warning">@aiError</div>
+                }
+
+                @if (aiLoading)
+                {
+                    <div class="d-flex align-items-center gap-2 text-muted">
+                        <div class="spinner-border spinner-border-sm text-secondary" role="status"></div>
+                        Analysing the conversation...
+                    </div>
+                }
+                else if (insight != null)
+                {
+                    <div class="ai-section">
+                        <span class="eyebrow">Summary</span>
+                        <p class="mb-0">@insight.Summary</p>
+                    </div>
+                    <div class="ai-section">
+                        <span class="eyebrow">Sentiment</span>
+                        <span class="badge @SentimentBadge(insight.Sentiment)">@Capitalize(insight.Sentiment)</span>
+                    </div>
+                    <div class="ai-section">
+                        <span class="eyebrow">Suggested reply</span>
+                        <div class="ai-reply">@insight.SuggestedReply</div>
+                        <button class="btn btn-outline-primary btn-sm mt-2" @onclick="() => replyText = insight.SuggestedReply">Use as reply</button>
+                    </div>
+                    <div class="ai-section">
+                        <span class="eyebrow">Next best actions</span>
+                        <ul class="ai-actions">
+                            @foreach (var action in nextBestActions)
                             {
-                                <option value="@s">@s</option>
+                                <li>@action</li>
                             }
-                        </select>
-                        <button class="btn btn-sm btn-outline-secondary" @onclick="UpdateStatus">Set Status</button>
+                        </ul>
                     </div>
-                </div>
-                <div class="card-body" style="max-height:350px;overflow-y:auto">
-                    @foreach (var msg in ticket.Messages.OrderBy(m => m.SentAt))
-                    {
-                        var isAgent = msg.SenderId != ticket.UserId;
-                        <div class="d-flex @(isAgent ? "justify-content-end" : "justify-content-start") mb-2">
-                            <div class="p-2 rounded @(isAgent ? "bg-primary text-white" : "bg-light border")" style="max-width:80%">
-                                <div class="small mb-1">@(isAgent ? (msg.SenderId == agentId ? "You" : "Agent") : "Customer") · @msg.SentAt.ToString("HH:mm")</div>
-                                @msg.Content
-                            </div>
-                        </div>
-                    }
-                </div>
-                <div class="card-footer">
-                    <div class="input-group">
-                        <textarea class="form-control" @bind="replyText" rows="2" placeholder="Type reply..."></textarea>
-                        <button class="btn btn-primary" @onclick="SendReply">Send</button>
+                    <div class="ai-meta">
+                        Generated by @insight.ModelUsed &middot; @insight.CreatedAt.ToIstTime().
+                        AI-generated content can be wrong, so review it before sending.
                     </div>
-                </div>
-            </div>
-        </div>
-
-        <div class="col-md-6">
-            <div class="card shadow-sm mb-4">
-                <div class="card-header d-flex justify-content-between align-items-center">
-                    <strong>🤖 AI Insights</strong>
-                    @if (insight == null)
-                    {
-                        <button class="btn btn-sm btn-primary" @onclick="GenerateInsights" disabled="@aiLoading">
-                            @(aiLoading ? "Analyzing..." : "Analyze Ticket")
-                        </button>
-                    }
-                    else
-                    {
-                        <button class="btn btn-sm btn-outline-secondary" @onclick="GenerateInsights" disabled="@aiLoading">
-                            Regenerate
-                        </button>
-                    }
-                </div>
-                <div class="card-body">
-                    @if (aiError != null)
-                    {
-                        <div class="alert alert-warning">@aiError</div>
-                    }
-                    @if (aiLoading)
-                    {
-                        <div class="text-center py-3">
-                            <div class="spinner-border text-primary" role="status"></div>
-                            <p class="mt-2">Analyzing ticket...</p>
-                        </div>
-                    }
-                    else if (insight != null)
-                    {
-                        <div class="mb-3">
-                            <strong>Summary</strong>
-                            <p class="text-muted">@insight.Summary</p>
-                        </div>
-                        <div class="mb-3">
-                            <strong>Sentiment</strong>
-                            <span class="badge @SentimentBadge(insight.Sentiment) ms-2">@insight.Sentiment</span>
-                        </div>
-                        <div class="mb-3">
-                            <strong>Suggested Reply</strong>
-                            <div class="border rounded p-2 bg-light">@insight.SuggestedReply</div>
-                            <button class="btn btn-sm btn-outline-secondary mt-1" @onclick="() => replyText = insight.SuggestedReply">
-                                Copy to Reply
-                            </button>
-                        </div>
-                        <div>
-                            <strong>Next Best Actions</strong>
-                            <ul class="mt-1">
-                                @foreach (var action in nextBestActions)
-                                {
-                                    <li>@action</li>
-                                }
-                            </ul>
-                        </div>
-                        <small class="text-muted">Model: @insight.ModelUsed · @insight.CreatedAt.ToString("dd MMM HH:mm")</small>
-                    }
-                    else
-                    {
-                        <p class="text-muted">Click "Analyze Ticket" to generate AI insights.</p>
-                        <p class="small text-muted">The AI will summarize the ticket, detect sentiment, and suggest a reply.</p>
-                    }
-                </div>
+                }
+                else
+                {
+                    <p class="text-muted mb-0">
+                        Generate a summary, sentiment reading, suggested reply and next actions for this ticket.
+                        Personal identifiers are masked before the conversation is sent to the AI service.
+                    </p>
+                }
             </div>
         </div>
     </div>
+</div>
+
+<div class="mt-3">
+    <a href="/agent/tickets" class="btn btn-outline-secondary btn-sm">Back to queue</a>
 </div>
 
 @code {
@@ -141,6 +141,7 @@
     private bool aiLoading;
     private string? aiError;
     private string agentId = string.Empty;
+    private string? customerName;
     private TicketStatus newStatus;
 
     protected override async Task OnInitializedAsync()
@@ -154,6 +155,7 @@
         if (ticket != null)
         {
             newStatus = ticket.Status;
+            customerName = (await Db.Users.FirstOrDefaultAsync(u => u.Id == ticket.UserId))?.FullName;
             insight = ticket.AiInsight;
             if (insight is { Sentiment: "unknown" })
             {
@@ -185,7 +187,7 @@
 
             if (result.Error != null)
             {
-                aiError = $"{result.Error} Please click the button again in a few seconds.";
+                aiError = result.Error;
                 return;
             }
 
@@ -227,7 +229,7 @@
     private async Task SendReply()
     {
         if (string.IsNullOrWhiteSpace(replyText) || ticket == null) return;
-        var msg = new TicketMessage { TicketId = Id, SenderId = agentId, Content = replyText };
+        var msg = new TicketMessage { TicketId = Id, SenderId = agentId, Content = replyText.Trim() };
         Db.TicketMessages.Add(msg);
         ticket.UpdatedAt = DateTime.UtcNow;
         if (ticket.AssignedAgentId == null)
@@ -245,7 +247,7 @@
 
         await NotificationSvc.NotifyAsync(ticket.UserId,
             "New reply on your support ticket",
-            $"Support replied to \"{ticket.Subject}\". Open Support Tickets to read it.");
+            $"Support replied to \"{ticket.Subject}\". Open Support to read it.");
     }
 
     private async Task UpdateStatus()
@@ -256,8 +258,8 @@
         await Db.SaveChangesAsync();
 
         await NotificationSvc.NotifyAsync(ticket.UserId,
-            $"Ticket {newStatus}",
-            $"Your support ticket \"{ticket.Subject}\" is now {newStatus}.");
+            $"Ticket {newStatus.ToString().Humanize().ToLowerInvariant()}",
+            $"Your support ticket \"{ticket.Subject}\" is now {newStatus.ToString().Humanize().ToLowerInvariant()}.");
     }
 
     private void ParseNextBestActions()
@@ -266,6 +268,8 @@
         try { nextBestActions = JsonSerializer.Deserialize<List<string>>(insight.NextBestActionsJson) ?? []; }
         catch { nextBestActions = []; }
     }
+
+    private static string Capitalize(string s) => string.IsNullOrEmpty(s) ? s : char.ToUpperInvariant(s[0]) + s[1..];
 
     private static string SentimentBadge(string s) => s switch
     {

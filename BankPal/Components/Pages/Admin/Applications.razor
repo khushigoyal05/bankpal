@@ -6,55 +6,72 @@
 @using BankPal.Models
 @inject ApplicationDbContext Db
 
-<PageTitle>All Applications - Admin</PageTitle>
+<PageTitle>Applications - BankPal</PageTitle>
 
-<div>
-    <h2>All Applications</h2>
-
-    <div class="mb-3">
-        <select class="form-select w-auto" @bind="filterStatus">
-            <option value="">All Statuses</option>
-            @foreach (var s in Enum.GetValues<ApplicationStatus>())
-            {
-                <option value="@s">@s</option>
-            }
-        </select>
+<div class="page-head">
+    <div>
+        <h1>Applications</h1>
+        <p class="text-muted mb-0">@FilteredApps.Count() of @allApps.Count applications</p>
     </div>
+    <select class="form-select form-select-sm w-auto" @bind="filterStatus" aria-label="Filter by status">
+        <option value="">All statuses</option>
+        @foreach (var s in Enum.GetValues<ApplicationStatus>())
+        {
+            <option value="@s">@StatusBadge.Label(s)</option>
+        }
+    </select>
+</div>
 
+@if (!FilteredApps.Any())
+{
+    <div class="empty-state">
+        <p class="mb-0">No applications match the selected filter.</p>
+    </div>
+}
+else
+{
     <div class="table-responsive">
-        <table class="table table-hover">
+        <table class="table table-hover align-middle">
             <thead>
                 <tr>
-                    <th>ID</th><th>Customer</th><th>Product</th><th>Status</th><th>Submitted</th><th>KYC Docs</th><th></th>
+                    <th class="d-none d-md-table-cell">#</th>
+                    <th>Customer</th>
+                    <th>Product</th>
+                    <th>Status</th>
+                    <th class="d-none d-lg-table-cell">Submitted</th>
+                    <th class="d-none d-sm-table-cell">Documents</th>
+                    <th></th>
                 </tr>
             </thead>
             <tbody>
                 @foreach (var app in FilteredApps)
                 {
                     <tr>
-                        <td>#@app.Id</td>
-                        <td>@CustomerLabel(app.CustomerProfile.UserId)</td>
+                        <td class="d-none d-md-table-cell text-muted">@app.Id</td>
+                        <td>
+                            <div class="fw-semibold">@CustomerName(app.CustomerProfile.UserId)</div>
+                            <div class="small text-muted">@CustomerEmail(app.CustomerProfile.UserId)</div>
+                        </td>
                         <td>@app.Product.Name</td>
                         <td><StatusBadge Status="app.Status" /></td>
-                        <td>@app.CreatedAt.ToString("dd MMM yyyy")</td>
-                        <td>@app.KycDocuments.Count</td>
-                        <td><a href="/admin/applications/@app.Id" class="btn btn-sm btn-outline-primary">Review</a></td>
+                        <td class="d-none d-lg-table-cell">@app.CreatedAt.ToIstDate()</td>
+                        <td class="d-none d-sm-table-cell">@app.KycDocuments.Count</td>
+                        <td class="text-end"><a href="/admin/applications/@app.Id" class="btn btn-sm btn-outline-primary">Review</a></td>
                     </tr>
                 }
             </tbody>
         </table>
     </div>
-</div>
+}
 
 @code {
     private List<ProductApplication> allApps = [];
     private string filterStatus = string.Empty;
+    private Dictionary<string, ApplicationUser> customers = [];
 
     private IEnumerable<ProductApplication> FilteredApps => string.IsNullOrEmpty(filterStatus)
         ? allApps
         : allApps.Where(a => a.Status.ToString() == filterStatus);
-
-    private Dictionary<string, string> customerNames = [];
 
     protected override async Task OnInitializedAsync()
     {
@@ -66,10 +83,11 @@
             .ToListAsync();
 
         var userIds = allApps.Select(a => a.CustomerProfile.UserId).Distinct().ToList();
-        customerNames = await Db.Users
+        customers = await Db.Users
             .Where(u => userIds.Contains(u.Id))
-            .ToDictionaryAsync(u => u.Id, u => $"{u.FullName} ({u.Email})");
+            .ToDictionaryAsync(u => u.Id);
     }
 
-    private string CustomerLabel(string userId) => customerNames.GetValueOrDefault(userId, "-");
+    private string CustomerName(string userId) => customers.TryGetValue(userId, out var u) ? u.FullName : "-";
+    private string CustomerEmail(string userId) => customers.TryGetValue(userId, out var u) ? u.Email ?? "" : "";
 }

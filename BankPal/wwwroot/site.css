@@ -591,3 +591,30 @@ code { color: var(--navy); background: #eef1f5; padding: .1rem .35rem; border-ra
 /* Clip card children (footers, headers) to the rounded corners; keep Bootstrap's header divider light */
 .card { overflow: hidden; }
 .table > :not(:last-child) > :last-child > * { border-bottom-color: var(--border); }
+
+/* ---------- Agent and admin screens ---------- */
+
+.detail-list { display: grid; grid-template-columns: 8.5rem 1fr; row-gap: .6rem; column-gap: 1rem; }
+.detail-list dt { font-size: .8rem; font-weight: 600; color: var(--muted); padding-top: .1rem; }
+.detail-list dd { margin: 0; word-break: break-word; }
+
+.ai-section { margin-bottom: 1.1rem; }
+.ai-reply {
+    background: var(--surface-alt);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: .7rem .85rem;
+    font-size: .92rem;
+    white-space: pre-wrap;
+}
+.ai-actions { padding-left: 1.1rem; margin: 0; font-size: .92rem; }
+.ai-actions li { margin-bottom: .3rem; }
+.ai-meta { font-size: .75rem; color: var(--muted); border-top: 1px solid var(--border); padding-top: .7rem; }
+
+/* ---------- Account settings ---------- */
+
+.nav-pills .nav-link { color: var(--text); border-radius: 6px; font-size: .92rem; padding: .5rem .8rem; }
+.nav-pills .nav-link:hover { background: #e9eef2; color: var(--navy); text-decoration: none; }
+.nav-pills .nav-link.active, .nav-pills .show > .nav-link { background-color: var(--teal); color: #fff; }
+
+.btn-lg { font-size: 1rem; padding: .55rem 1rem; }

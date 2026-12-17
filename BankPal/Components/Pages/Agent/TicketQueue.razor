@@ -7,57 +7,81 @@
 @inject ApplicationDbContext Db
 @inject AuthenticationStateProvider AuthState
 
-<PageTitle>Ticket Queue</PageTitle>
+<PageTitle>Ticket queue - BankPal</PageTitle>
 
-<div>
-    <h2>Support Ticket Queue</h2>
-
-    <div class="mb-3 d-flex gap-2">
-        <select class="form-select w-auto" @bind="filterStatus">
-            <option value="">All Statuses</option>
+<div class="page-head">
+    <div>
+        <h1>Ticket queue</h1>
+        <p class="text-muted mb-0">@FilteredTickets.Count() of @allTickets.Count tickets</p>
+    </div>
+    <div class="d-flex gap-2">
+        <select class="form-select form-select-sm w-auto" @bind="filterStatus" aria-label="Filter by status">
+            <option value="">All statuses</option>
             @foreach (var s in Enum.GetValues<TicketStatus>())
             {
-                <option value="@s">@s</option>
+                <option value="@s">@s.ToString().Humanize()</option>
             }
         </select>
-        <select class="form-select w-auto" @bind="filterPriority">
-            <option value="">All Priorities</option>
+        <select class="form-select form-select-sm w-auto" @bind="filterPriority" aria-label="Filter by priority">
+            <option value="">All priorities</option>
             @foreach (var p in Enum.GetValues<TicketPriority>())
             {
                 <option value="@p">@p</option>
             }
         </select>
     </div>
+</div>
 
+@if (!FilteredTickets.Any())
+{
+    <div class="empty-state">
+        <p class="mb-0">No tickets match the selected filters.</p>
+    </div>
+}
+else
+{
     <div class="table-responsive">
-        <table class="table table-hover">
-            <thead><tr><th>ID</th><th>Subject</th><th>Status</th><th>Priority</th><th>Assigned</th><th>Created</th><th></th></tr></thead>
+        <table class="table table-hover align-middle">
+            <thead>
+                <tr>
+                    <th class="d-none d-md-table-cell">#</th>
+                    <th>Subject</th>
+                    <th class="d-none d-lg-table-cell">Customer</th>
+                    <th>Status</th>
+                    <th class="d-none d-sm-table-cell">Priority</th>
+                    <th class="d-none d-md-table-cell">Assigned</th>
+                    <th class="d-none d-lg-table-cell">Raised</th>
+                    <th></th>
+                </tr>
+            </thead>
             <tbody>
                 @foreach (var t in FilteredTickets)
                 {
                     <tr>
-                        <td>#@t.Id</td>
-                        <td>@t.Subject</td>
-                        <td><span class="badge @StatusBadge(t.Status)">@t.Status</span></td>
-                        <td><span class="badge @PriorityBadge(t.Priority)">@t.Priority</span></td>
-                        <td>@(t.AssignedAgentId == null ? "Unassigned" : t.AssignedAgentId == agentId ? "You" : "Assigned")</td>
-                        <td>@t.CreatedAt.ToString("dd MMM")</td>
-                        <td>
-                            <a href="/agent/tickets/@t.Id" class="btn btn-sm btn-outline-primary">View</a>
+                        <td class="d-none d-md-table-cell text-muted">@t.Id</td>
+                        <td class="fw-semibold">@t.Subject</td>
+                        <td class="d-none d-lg-table-cell">@customerNames.GetValueOrDefault(t.UserId, "-")</td>
+                        <td><span class="badge @StatusBadge(t.Status)">@t.Status.ToString().Humanize()</span></td>
+                        <td class="d-none d-sm-table-cell"><span class="badge @PriorityBadge(t.Priority)">@t.Priority</span></td>
+                        <td class="d-none d-md-table-cell">@(t.AssignedAgentId == null ? "Unassigned" : t.AssignedAgentId == agentId ? "You" : "Another agent")</td>
+                        <td class="d-none d-lg-table-cell">@t.CreatedAt.ToIstDate()</td>
+                        <td class="text-end text-nowrap">
                             @if (t.AssignedAgentId == null)
                             {
-                                <button class="btn btn-sm btn-outline-success ms-1" @onclick="() => ClaimTicket(t)">Claim</button>
+                                <button class="btn btn-sm btn-outline-primary me-1" @onclick="() => ClaimTicket(t)">Claim</button>
                             }
+                            <a href="/agent/tickets/@t.Id" class="btn btn-sm btn-outline-secondary">Open</a>
                         </td>
                     </tr>
                 }
             </tbody>
         </table>
     </div>
-</div>
+}
 
 @code {
     private List<SupportTicket> allTickets = [];
+    private Dictionary<string, string> customerNames = [];
     private string filterStatus = string.Empty;
     private string filterPriority = string.Empty;
     private string agentId = string.Empty;
@@ -74,6 +98,11 @@
             .OrderByDescending(t => t.Priority)
             .ThenByDescending(t => t.CreatedAt)
             .ToListAsync();
+
+        var userIds = allTickets.Select(t => t.UserId).Distinct().ToList();
+        customerNames = await Db.Users
+            .Where(u => userIds.Contains(u.Id))
+            .ToDictionaryAsync(u => u.Id, u => u.FullName);
     }
 
     private async Task ClaimTicket(SupportTicket ticket)

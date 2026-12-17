@@ -73,8 +73,8 @@ public partial class OpenRouterAiAssistant(IConfiguration config, ILogger<OpenRo
                     return await CallWithRetry(baseUrl, apiKey, model, userContent, attempt + 1);
                 }
                 var detail = string.IsNullOrEmpty(apiKey) ? "No AI API key is configured."
-                    : status is 429 or 503 ? "The AI service is busy or rate-limited."
-                    : $"The AI service returned an error ({status}).";
+                    : status is 429 or 503 ? "The AI service is busy or rate-limited. Please try again in a few seconds."
+                    : $"The AI service returned an error ({status}). Please try again.";
                 return Fallback(model, detail);
             }
 
@@ -94,7 +94,7 @@ public partial class OpenRouterAiAssistant(IConfiguration config, ILogger<OpenRo
         {
             logger.LogError(ex, "AI call failed on attempt {Attempt}", attempt);
             if (attempt == 0) return await CallWithRetry(baseUrl, apiKey, model, userContent, 1);
-            return Fallback(model, "Could not reach the AI service.");
+            return Fallback(model, "Could not reach the AI service. Please try again.");
         }
     }
 
@@ -130,7 +130,7 @@ public partial class OpenRouterAiAssistant(IConfiguration config, ILogger<OpenRo
 
     private static AiInsightResult Fallback(string model, string? detail = null) =>
         new(string.Empty, "unknown", string.Empty, [], model,
-            detail ?? "The AI service returned a response that could not be read.");
+            detail ?? "The AI service returned a response that could not be read. Please try again.");
 
     private static string MaskPii(string text)
     {
