@@ -39,6 +39,16 @@ The agent opens a ticket and clicks **Analyse** (or **Regenerate**). The panel o
 
 ---
 
+## Screenshots
+
+| | |
+|---|---|
+| ![Home](docs/images/01-home.png)<br>**Home** with demo access | ![Products](docs/images/02-products.png)<br>**Customer:** product catalog |
+| ![Application status](docs/images/03-application-status.png)<br>**Customer:** application status and KYC | ![Agent queue](docs/images/04-agent-queue.png)<br>**Agent:** ticket queue |
+| ![Agent ticket with AI panel](docs/images/05-agent-ticket-ai.png)<br>**Agent:** ticket with AI assistant | ![Admin review](docs/images/06-admin-review.png)<br>**Admin:** application review |
+
+---
+
 ## Tech Stack
 
 | Layer | Technology |
