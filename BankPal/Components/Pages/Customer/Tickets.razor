@@ -95,7 +95,7 @@ else
         var auth = await AuthState.GetAuthenticationStateAsync();
         userId = auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? string.Empty;
         tickets = await Db.SupportTickets
-            .Where(t => t.UserId == userId)
+            .OwnedBy(userId!)
             .OrderByDescending(t => t.CreatedAt)
             .ToListAsync();
     }

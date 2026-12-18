@@ -133,7 +133,7 @@ else
         application = await Db.ProductApplications
             .Include(a => a.Product)
             .Include(a => a.CustomerProfile)
-            .FirstOrDefaultAsync(a => a.Id == Id && a.CustomerProfile.UserId == userId);
+            .OwnedBy(userId!).FirstOrDefaultAsync(a => a.Id == Id);
 
         if (application != null)
         {
@@ -153,30 +153,16 @@ else
         selectedFile = e.File;
     }
 
-    private static readonly string[] AllowedExtensions = [".pdf", ".jpg", ".jpeg", ".png"];
-    private static readonly string[] AllowedContentTypes = ["application/pdf", "image/jpeg", "image/png"];
-    private const long MaxFileSizeBytes = 5 * 1024 * 1024; // 5MB
+    private const long MaxFileSizeBytes = KycFileRules.MaxFileSizeBytes;
 
     private async Task UploadDocument()
     {
         if (selectedFile == null || application == null) return;
 
-        var ext = Path.GetExtension(selectedFile.Name).ToLowerInvariant();
-        if (!AllowedExtensions.Contains(ext))
+        var metadataError = KycFileRules.ValidateMetadata(selectedFile.Name, selectedFile.Size, selectedFile.ContentType);
+        if (metadataError != null)
         {
-            uploadMessage = "Only PDF, JPG, and PNG files are allowed.";
-            uploadError = true;
-            return;
-        }
-        if (selectedFile.Size > MaxFileSizeBytes)
-        {
-            uploadMessage = "File must be under 5MB.";
-            uploadError = true;
-            return;
-        }
-        if (!AllowedContentTypes.Contains(selectedFile.ContentType))
-        {
-            uploadMessage = "Invalid file type.";
+            uploadMessage = metadataError;
             uploadError = true;
             return;
         }
@@ -193,7 +179,7 @@ else
             var read = await buffer.ReadAsync(header);
             buffer.Position = 0;
 
-            if (read < 4 || !IsValidMagicBytes(header, ext))
+            if (!KycFileRules.HasValidSignature(header.AsSpan(0, read), selectedFile.Name))
             {
                 uploadMessage = "File content does not match the declared type.";
                 uploadError = true;
@@ -236,12 +222,4 @@ else
             uploadError = true;
         }
     }
-
-    private static bool IsValidMagicBytes(byte[] header, string ext) => ext switch
-    {
-        ".pdf" => header[0] == 0x25 && header[1] == 0x50, // %P
-        ".jpg" or ".jpeg" => header[0] == 0xFF && header[1] == 0xD8,
-        ".png" => header[0] == 0x89 && header[1] == 0x50,
-        _ => false
-    };
 }

@@ -104,15 +104,11 @@
         {
             var auth = await AuthState.GetAuthenticationStateAsync();
             var currentUserId = auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
-            if (user.Id == currentUserId)
+            var adminCount = (await UserManager.GetUsersInRoleAsync("Admin")).Count;
+            var roleError = AccessRules.CheckRoleRemoval(role, user.Id, currentUserId, adminCount);
+            if (roleError != null)
             {
-                message = "You cannot remove your own Admin role.";
-                isError = true;
-                return;
-            }
-            if ((await UserManager.GetUsersInRoleAsync("Admin")).Count <= 1)
-            {
-                message = "Cannot remove the last Admin.";
+                message = roleError;
                 isError = true;
                 return;
             }

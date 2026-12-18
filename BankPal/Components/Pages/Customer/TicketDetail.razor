@@ -61,7 +61,7 @@
         userId = auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? string.Empty;
         ticket = await Db.SupportTickets
             .Include(t => t.Messages)
-            .FirstOrDefaultAsync(t => t.Id == Id && t.UserId == userId);
+            .OwnedBy(userId!).FirstOrDefaultAsync(t => t.Id == Id);
     }
 
     private async Task SendReply()

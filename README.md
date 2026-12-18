@@ -195,7 +195,7 @@ This section lists only what the code does. It has not been through a penetratio
 | Transport and forms | HTTPS redirection with HSTS in production, and anti-forgery tokens on forms |
 | Secrets | API keys come from App Service settings or `dotnet user-secrets`; none are in the repository |
 
-**Not implemented:** email confirmation, password reset by email, two-factor sign-in enforcement, rate limiting, file virus scanning, encryption of files at rest beyond the platform default, and automated security tests. The demo accounts use public passwords.
+**Not implemented:** email confirmation, password reset by email, two-factor sign-in enforcement, rate limiting, file virus scanning, encryption of files at rest beyond the platform default, and penetration testing. The demo accounts use public passwords.
 
 ---
 
@@ -237,7 +237,7 @@ The `IFileStore` and `IAiAssistant` interfaces mean the cloud provider is swappa
 - Registration does not require email confirmation, and no emails are sent (demo scope).
 - The AI assistant depends on a free-tier API that can be rate-limited; see the reliability note above.
 - SQLite on a single App Service instance is not suitable for scale-out.
-- Tests cover the status state machine and AI response parsing only; there are no UI or integration tests.
+- Tests are unit tests, plus data-ownership tests against an in-memory database. There are no browser (UI) or full HTTP integration tests.
 - This is a demonstration application. Do not enter real personal or financial information.
 
 ---
@@ -248,6 +248,10 @@ The `IFileStore` and `IAiAssistant` interfaces mean the cloud provider is swappa
 dotnet test
 ```
 
-Tests (18) cover:
-- Application status state machine (valid and invalid transitions, terminal states)
-- AI response parsing (JSON, markdown code fences, invalid output)
+49 tests cover:
+- **Data ownership**: runs the same query helpers the customer pages use against an in-memory SQLite database with two customers. A customer cannot load another customer's application or ticket by id, and lists and notifications contain only their own items
+- **KYC download access**: only the owning customer or an admin can download a document
+- **KYC upload validation**: allowed types, the 5 MB limit, mismatched content types, and an executable renamed to `.pdf`, `.jpg` or `.png` being rejected by its file signature
+- **Role management**: an admin cannot remove their own Admin role or the last Admin
+- **Application status state machine**: valid and invalid transitions, terminal states
+- **AI response parsing**: JSON, markdown code fences, invalid output

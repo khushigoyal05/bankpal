@@ -120,8 +120,7 @@ app.MapGet("/api/files/download", async (
 
     if (doc == null) return Results.NotFound();
 
-    var isAdmin = ctx.User.IsInRole("Admin");
-    if (!isAdmin && doc.CustomerProfile.UserId != userId)
+    if (!BankPal.Services.AccessRules.CanDownloadKyc(doc.CustomerProfile.UserId, userId, ctx.User.IsInRole("Admin")))
         return Results.Forbid();
 
     // Audit log

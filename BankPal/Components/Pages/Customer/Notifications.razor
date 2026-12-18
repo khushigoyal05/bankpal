@@ -51,7 +51,7 @@ else
         var auth = await AuthState.GetAuthenticationStateAsync();
         var userId = auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? string.Empty;
         notifications = await Db.Notifications
-            .Where(n => n.UserId == userId)
+            .OwnedBy(userId!)
             .OrderByDescending(n => n.CreatedAt)
             .ToListAsync();
 
