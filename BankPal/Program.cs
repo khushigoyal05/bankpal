@@ -100,6 +100,9 @@ else
     app.UseHsts();
 }
 
+// Unknown URLs show the styled "Page not found" page instead of an empty 404 response.
+app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
+
 app.UseHttpsRedirection();
 app.UseStaticFiles();
 app.UseAntiforgery();
