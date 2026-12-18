@@ -1,3 +1,4 @@
+using BankPal.Services;
 using System.Text.Json;
 using Xunit;
 
@@ -68,5 +69,44 @@ public class AiResponseParsingTests
         Assert.Contains("[REDACTED_PAN]", masked);
         Assert.DoesNotContain("user@example.com", masked);
         Assert.DoesNotContain("ABCDE1234F", masked);
+    }
+}
+
+public class AiPromptContextTests
+{
+    private static readonly TicketMessageDto[] Messages =
+    [
+        new("Customer", "When will my loan be approved? Call me on 9876543210 or mail priya@example.com", new DateTime(2026, 12, 18, 9, 0, 0))
+    ];
+
+    [Fact]
+    public void ApplicationStatuses_AreIncludedInPrompt()
+    {
+        var apps = new List<CustomerApplicationDto>
+        {
+            new("Personal Loan", "Under review", new DateTime(2026, 12, 17), 2, 1),
+            new("Savings Account", "Approved", new DateTime(2026, 12, 10), 1, 1)
+        };
+        var text = LlmAiAssistant.BuildUserContent("Loan status", Messages, apps);
+
+        Assert.Contains("- Personal Loan: Under review (KYC documents: 1 of 2 verified; last updated 2026-12-17)", text);
+        Assert.Contains("- Savings Account: Approved", text);
+    }
+
+    [Fact]
+    public void NoApplications_IsStatedExplicitly()
+    {
+        Assert.Contains("No applications on record", LlmAiAssistant.BuildUserContent("Hi", Messages, null));
+        Assert.Contains("No applications on record", LlmAiAssistant.BuildUserContent("Hi", Messages, []));
+    }
+
+    [Fact]
+    public void PersonalDetails_AreStillMaskedWithContext()
+    {
+        var text = LlmAiAssistant.BuildUserContent("Loan status", Messages, [new("Personal Loan", "Submitted", DateTime.UtcNow, 0, 0)]);
+        Assert.DoesNotContain("9876543210", text);
+        Assert.DoesNotContain("priya@example.com", text);
+        Assert.Contains("[REDACTED_PHONE]", text);
+        Assert.Contains("[REDACTED_EMAIL]", text);
     }
 }

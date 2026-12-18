@@ -30,7 +30,7 @@ A full-stack banking web application built with **ASP.NET Core 10 + Blazor**, fe
 | Role | Main pages |
 |---|---|
 | Customer | Products, Applications, Support, Notifications, Profile |
-| Agent | Ticket queue and ticket detail with the AI panel |
+| Agent | Ticket queue; ticket detail with the conversation, a read-only customer context panel (application statuses) and the AI panel. Agents cannot open KYC documents or change applications |
 | Admin | Applications (review, KYC, decisions), Tickets, Users (role management) |
 
 ---
@@ -50,6 +50,7 @@ A full-stack banking web application built with **ASP.NET Core 10 + Blazor**, fe
 - **Sentiment Detection** — Positive / Negative / Neutral / Frustrated classification
 - **Suggested Reply Generation** — Agent reviews and edits before sending
 - **Next-Best Actions** — Context-aware recommended actions for the agent
+- **Customer context** — The agent sees a read-only list of the customer's applications and their statuses, and the same statuses are given to the AI, so a suggested reply can say, for example, that a loan application is under review. The AI is told to state only what the records show and never to promise a decision or timeline
 - **Personal data masking** — Emails, phone numbers, PAN, Aadhaar and account numbers are masked before ticket text is sent to the AI
 
 #### Example output
@@ -247,10 +248,12 @@ The `IFileStore` and `IAiAssistant` interfaces mean the cloud provider is swappa
 dotnet test
 ```
 
-49 tests cover:
+62 tests cover:
 - **Data ownership**: runs the same query helpers the customer pages use against an in-memory SQLite database with two customers. A customer cannot load another customer's application or ticket by id, and lists and notifications contain only their own items
 - **KYC download access**: only the owning customer or an admin can download a document
 - **KYC upload validation**: allowed types, the 5 MB limit, mismatched content types, and an executable renamed to `.pdf`, `.jpg` or `.png` being rejected by its file signature
 - **Role management**: an admin cannot remove their own Admin role or the last Admin
 - **Application status state machine**: valid and invalid transitions, terminal states
 - **AI response parsing**: JSON, markdown code fences, invalid output
+- **AI prompt context**: application statuses are included, "no applications" is stated explicitly, and personal details are still masked
+- **Post-login redirect**: a return URL is followed only if the user's role can open it

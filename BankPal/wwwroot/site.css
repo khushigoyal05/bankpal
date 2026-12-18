@@ -634,3 +634,10 @@ code { color: var(--navy); background: #eef1f5; padding: .1rem .35rem; border-ra
   text-align: center;
   vertical-align: 1px;
 }
+
+/* Read-only customer context on the agent ticket page */
+.context-list { list-style: none; margin: 0; padding: 0; }
+.context-list li { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding: .55rem 0; border-bottom: 1px solid var(--border, #e3e7ee); }
+.context-list li:first-child { padding-top: 0; }
+.context-list li:last-child { border-bottom: 0; padding-bottom: 0; }
+.context-title { font-weight: 600; }

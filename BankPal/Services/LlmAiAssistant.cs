@@ -21,10 +21,16 @@ public partial class LlmAiAssistant(IConfiguration config, ILogger<LlmAiAssistan
         - Do not invent bank policies or product details.
         - Do not include any personal information in your response.
         - Focus on resolving the customer's issue efficiently.
+        - You may be given the customer's application records from the bank's system. Use them when they
+          are relevant (for example, to tell the customer the current status of an application), state only
+          what the records show, and never promise an approval, a decision or a timeline.
         Respond with ONLY the JSON object, no markdown formatting.
         """;
 
-    public async Task<AiInsightResult> AnalyzeTicketAsync(string ticketSubject, IEnumerable<TicketMessageDto> messages)
+    public async Task<AiInsightResult> AnalyzeTicketAsync(
+        string ticketSubject,
+        IEnumerable<TicketMessageDto> messages,
+        IReadOnlyList<CustomerApplicationDto>? applications = null)
     {
         // Any OpenAI-compatible chat/completions endpoint works here.
         // Configure Ai:BaseUrl, Ai:ApiKey, Ai:Model to point at the provider.
@@ -32,11 +38,30 @@ public partial class LlmAiAssistant(IConfiguration config, ILogger<LlmAiAssistan
         var model = config["Ai:Model"] ?? "google/gemma-4-26b-a4b-it:free";
         var apiKey = config["Ai:ApiKey"] ?? string.Empty;
 
+        var userContent = BuildUserContent(ticketSubject, messages, applications);
+        return await CallWithRetry(baseUrl, apiKey, model, userContent, 0);
+    }
+
+    /// <summary>
+    /// Builds the user message sent to the model: masked ticket text plus, when available, the customer's
+    /// application statuses (product names and statuses only, no documents or personal details).
+    /// </summary>
+    public static string BuildUserContent(
+        string ticketSubject,
+        IEnumerable<TicketMessageDto> messages,
+        IReadOnlyList<CustomerApplicationDto>? applications)
+    {
         var history = string.Join("\n\n", messages.Select(m =>
             $"[{m.SenderRole}] ({m.SentAt:yyyy-MM-dd HH:mm}): {MaskPii(m.Content)}"));
-        var userContent = $"Ticket subject: {MaskPii(ticketSubject)}\n\nConversation:\n{history}";
 
-        return await CallWithRetry(baseUrl, apiKey, model, userContent, 0);
+        var records = applications is { Count: > 0 }
+            ? string.Join("\n", applications.Select(a =>
+                $"- {a.Product}: {a.Status} (KYC documents: {a.DocumentsVerified} of {a.DocumentsTotal} verified; last updated {a.UpdatedAt:yyyy-MM-dd})"))
+            : "- No applications on record.";
+
+        return $"Ticket subject: {MaskPii(ticketSubject)}\n\n" +
+               $"Customer's applications (from bank records):\n{records}\n\n" +
+               $"Conversation:\n{history}";
     }
 
     private async Task<AiInsightResult> CallWithRetry(string baseUrl, string apiKey, string model, string userContent, int attempt)

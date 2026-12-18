@@ -70,6 +70,35 @@
     </div>
 
     <div class="col-lg-5">
+        <div class="card mb-3">
+            <div class="card-header">Customer context</div>
+            <div class="card-body">
+                @if (customerApps.Count == 0)
+                {
+                    <p class="text-muted mb-0">This customer has no product applications.</p>
+                }
+                else
+                {
+                    <ul class="context-list">
+                        @foreach (var a in customerApps)
+                        {
+                            <li>
+                                <div>
+                                    <div class="context-title">@a.Product.Name</div>
+                                    <div class="form-hint">
+                                        KYC: @a.KycDocuments.Count(d => d.VerificationStatus == VerificationStatus.Verified) of @a.KycDocuments.Count verified
+                                        &middot; updated @a.UpdatedAt.ToIstDate()
+                                    </div>
+                                </div>
+                                <StatusBadge Status="a.Status" />
+                            </li>
+                        }
+                    </ul>
+                }
+                <p class="form-hint mt-2 mb-0">Read-only. Documents and decisions are handled by an admin. These statuses are also given to the AI assistant.</p>
+            </div>
+        </div>
+
         <div class="card">
             <div class="card-header d-flex justify-content-between align-items-center">
                 <span>AI assistant</span>
@@ -139,6 +168,7 @@
     [Parameter] public int Id { get; set; }
     private SupportTicket? ticket;
     private List<TicketMessage> messages = [];
+    private List<ProductApplication> customerApps = [];
     private AiInsight? insight;
     private List<string> nextBestActions = [];
     private string replyText = string.Empty;
@@ -162,6 +192,12 @@
             messages = ticket.Messages.OrderBy(m => m.SentAt).ToList();
             Live.TicketChanged += OnTicketChanged;
             customerName = (await Db.Users.FirstOrDefaultAsync(u => u.Id == ticket.UserId))?.FullName;
+            customerApps = await Db.ProductApplications.AsNoTracking()
+                .OwnedBy(ticket.UserId)
+                .Include(a => a.Product)
+                .Include(a => a.KycDocuments)
+                .OrderByDescending(a => a.UpdatedAt)
+                .ToListAsync();
             insight = ticket.AiInsight;
             if (insight is { Sentiment: "unknown" })
             {
@@ -189,7 +225,13 @@
                 m.Content,
                 m.SentAt));
 
-            var result = await AiAssistant.AnalyzeTicketAsync(ticket.Subject, msgs);
+            var appContext = customerApps.Select(a => new CustomerApplicationDto(
+                a.Product.Name,
+                BankPal.Components.Shared.StatusBadge.Label(a.Status),
+                a.UpdatedAt,
+                a.KycDocuments.Count,
+                a.KycDocuments.Count(d => d.VerificationStatus == VerificationStatus.Verified))).ToList();
+            var result = await AiAssistant.AnalyzeTicketAsync(ticket.Subject, msgs, appContext);
 
             if (result.Error != null)
             {
