@@ -76,7 +76,8 @@ builder.Services.AddScoped<IAiAssistant, LlmAiAssistant>();
 
 // KYC files: Azure Blob Storage when a connection string is configured, otherwise a private local folder.
 builder.Services.AddScoped<LocalFileStore>();
-if (!string.IsNullOrWhiteSpace(builder.Configuration["AzureBlobStorage:ConnectionString"]))
+// On App Service, set it under Configuration > Connection strings as "BlobStorage" (type Custom).
+if (!string.IsNullOrWhiteSpace(AzureBlobFileStore.GetConnectionString(builder.Configuration)))
     builder.Services.AddScoped<IFileStore, AzureBlobFileStore>();
 else
     builder.Services.AddScoped<IFileStore>(sp => sp.GetRequiredService<LocalFileStore>());

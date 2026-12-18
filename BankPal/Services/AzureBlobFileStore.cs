@@ -11,7 +11,14 @@ namespace BankPal.Services;
 /// </summary>
 public class AzureBlobFileStore(IConfiguration config, LocalFileStore legacyLocalStore) : IFileStore
 {
-    private readonly BlobContainerClient _container = new BlobServiceClient(config["AzureBlobStorage:ConnectionString"])
+    /// <summary>
+    /// Reads ConnectionStrings:BlobStorage (App Service "Connection strings" tab, type Custom),
+    /// or AzureBlobStorage:ConnectionString for local user-secrets.
+    /// </summary>
+    public static string? GetConnectionString(IConfiguration config)
+        => config.GetConnectionString("BlobStorage") is { Length: > 0 } cs ? cs : config["AzureBlobStorage:ConnectionString"];
+
+    private readonly BlobContainerClient _container = new BlobServiceClient(GetConnectionString(config))
         .GetBlobContainerClient(config["AzureBlobStorage:ContainerName"] ?? "kyc-documents");
 
     public async Task<string> SaveAsync(string containerName, string fileName, Stream content, string contentType)
