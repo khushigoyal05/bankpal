@@ -6,6 +6,7 @@
 @using BankPal.Data
 
 @inject SignInManager<ApplicationUser> SignInManager
+@inject UserManager<ApplicationUser> UserManager
 @inject ILogger<Login> Logger
 @inject NavigationManager NavigationManager
 @inject IdentityRedirectManager RedirectManager
@@ -69,13 +70,16 @@
 
     public async Task LoginUser()
     {
-        // This doesn't count login failures towards account lockout
-        // To enable password failures to trigger account lockout, set lockoutOnFailure: true
-        var result = await SignInManager.PasswordSignInAsync(Input.Email, Input.Password, Input.RememberMe, lockoutOnFailure: false);
+        // Failed attempts count towards lockout (5 attempts, 5 minutes; see Program.cs).
+        var result = await SignInManager.PasswordSignInAsync(Input.Email, Input.Password, Input.RememberMe, lockoutOnFailure: true);
         if (result.Succeeded)
         {
             Logger.LogInformation("User logged in.");
-            RedirectManager.RedirectTo(ReturnUrl);
+            // A return URL left over from a different account (e.g. a customer page after an agent signs in)
+            // would only lead to "Access denied", so send the user home instead.
+            var user = await UserManager.FindByEmailAsync(Input.Email);
+            var roles = user is null ? [] : await UserManager.GetRolesAsync(user);
+            RedirectManager.RedirectTo(AccessRules.IsReturnUrlAllowed(ReturnUrl, roles) ? ReturnUrl : "");
         }
         else if (result.RequiresTwoFactor)
         {

@@ -18,6 +18,23 @@ public static class AccessRules
     public static IQueryable<Notification> OwnedBy(this IQueryable<Notification> q, string userId)
         => q.Where(n => n.UserId == userId);
 
+    // ---- Post-login redirect ----
+
+    /// <summary>
+    /// True if the signed-in user's roles allow the page they are being returned to.
+    /// Area pages need their role; anything else (home, account pages) is allowed.
+    /// </summary>
+    public static bool IsReturnUrlAllowed(string? returnUrl, IEnumerable<string> roles)
+    {
+        if (string.IsNullOrWhiteSpace(returnUrl)) return true;
+        var path = returnUrl.TrimStart('~').TrimStart('/').ToLowerInvariant();
+        var r = roles.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (path.StartsWith("customer")) return r.Contains("Customer");
+        if (path.StartsWith("agent")) return r.Contains("Agent") || r.Contains("Admin");
+        if (path.StartsWith("admin")) return r.Contains("Admin");
+        return true;
+    }
+
     // ---- KYC downloads ----
 
     /// <summary>Only the customer who owns the document, or an admin, may download it.</summary>

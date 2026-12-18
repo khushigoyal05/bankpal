@@ -1,8 +1,12 @@
-﻿@page "/Account/Lockout"
+@page "/Account/Lockout"
 
-<PageTitle>Locked out</PageTitle>
+<PageTitle>Account locked - BankPal</PageTitle>
 
-<header>
-    <h1 class="text-danger">Locked out</h1>
-    <p class="text-danger">This account has been locked out, please try again later.</p>
-</header>
+<div class="auth-wrap">
+    <div class="auth-card">
+        <p class="eyebrow">Account locked</p>
+        <h1>Too many failed sign-in attempts</h1>
+        <p class="text-muted">For your protection this account is locked for 5 minutes. Please wait and then sign in again.</p>
+        <a href="/" class="btn btn-primary">Back to home</a>
+    </div>
+</div>

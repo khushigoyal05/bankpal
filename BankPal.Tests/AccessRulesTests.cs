@@ -185,3 +185,20 @@ public class KycFileRulesTests
     public void TooShortFile_IsRejected()
         => Assert.False(KycFileRules.HasValidSignature(new byte[] { 0x25, 0x50 }, "tiny.pdf"));
 }
+
+public class ReturnUrlTests
+{
+    [Theory]
+    [InlineData("/customer/profile", "Agent", false)]
+    [InlineData("customer/profile", "Customer", true)]
+    [InlineData("/agent/tickets", "Customer", false)]
+    [InlineData("/agent/tickets", "Agent", true)]
+    [InlineData("/agent/tickets/3", "Admin", true)]
+    [InlineData("/admin/users", "Agent", false)]
+    [InlineData("/admin/users", "Admin", true)]
+    [InlineData("/", "Agent", true)]
+    [InlineData(null, "Customer", true)]
+    [InlineData("Account/Manage", "Customer", true)]
+    public void ReturnUrl_IsAllowedOnlyForMatchingRole(string? url, string role, bool expected)
+        => Assert.Equal(expected, AccessRules.IsReturnUrlAllowed(url, [role]));
+}

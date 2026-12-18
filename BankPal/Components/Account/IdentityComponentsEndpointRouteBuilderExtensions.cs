@@ -43,10 +43,11 @@ internal static class IdentityComponentsEndpointRouteBuilderExtensions
         accountGroup.MapPost("/Logout", async (
             ClaimsPrincipal user,
             SignInManager<ApplicationUser> signInManager,
-            [FromForm] string returnUrl) =>
+            [FromForm] string? returnUrl) =>
         {
             await signInManager.SignOutAsync();
-            return TypedResults.LocalRedirect($"~/{returnUrl}");
+            // Always land on the home page, so the next person to sign in is not sent to the previous user's page.
+            return TypedResults.LocalRedirect("~/");
         });
 
         var manageGroup = accountGroup.MapGroup("/Manage").RequireAuthorization();
