@@ -6,6 +6,9 @@
 @using BankPal.Models
 @inject ApplicationDbContext Db
 @inject AuthenticationStateProvider AuthState
+@inject LiveUpdates Live
+@inject IServiceScopeFactory ScopeFactory
+@implements IDisposable
 
 <PageTitle>Support request - BankPal</PageTitle>
 
@@ -26,7 +29,7 @@
 
 <div class="card mb-3">
     <div class="card-body conversation">
-        @foreach (var msg in ticket.Messages.OrderBy(m => m.SentAt))
+        @foreach (var msg in messages)
         {
             var isMe = msg.SenderId == userId;
             <div class="bubble-row @(isMe ? "me" : "them")">
@@ -52,6 +55,7 @@
 @code {
     [Parameter] public int Id { get; set; }
     private SupportTicket? ticket;
+    private List<TicketMessage> messages = [];
     private string replyText = string.Empty;
     private string userId = string.Empty;
 
@@ -62,6 +66,11 @@
         ticket = await Db.SupportTickets
             .Include(t => t.Messages)
             .OwnedBy(userId!).FirstOrDefaultAsync(t => t.Id == Id);
+        if (ticket != null)
+        {
+            messages = ticket.Messages.OrderBy(m => m.SentAt).ToList();
+            Live.TicketChanged += OnTicketChanged;
+        }
     }
 
     private async Task SendReply()
@@ -71,9 +80,38 @@
         Db.TicketMessages.Add(msg);
         ticket.UpdatedAt = DateTime.UtcNow;
         await Db.SaveChangesAsync();
-        ticket.Messages.Add(msg);
+        messages.Add(msg);
         replyText = string.Empty;
+        Live.PublishTicketChanged(Id);
     }
+
+    private async Task OnTicketChanged(int ticketId)
+    {
+        if (ticketId != Id || ticket == null) return;
+        await InvokeAsync(async () =>
+        {
+            await ReloadFromDatabaseAsync();
+            StateHasChanged();
+        });
+    }
+
+    /// <summary>Reads the latest messages and status with a fresh DbContext, so it never overlaps the page's own context.</summary>
+    private async Task ReloadFromDatabaseAsync()
+    {
+        using var scope = ScopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        messages = await db.TicketMessages.AsNoTracking()
+            .Where(m => m.TicketId == Id).OrderBy(m => m.SentAt).ToListAsync();
+        var latest = await db.SupportTickets.AsNoTracking()
+            .Where(t => t.Id == Id).Select(t => new { t.Status, t.AssignedAgentId }).FirstOrDefaultAsync();
+        if (latest != null && ticket != null)
+        {
+            ticket.Status = latest.Status;
+            ticket.AssignedAgentId = latest.AssignedAgentId;
+        }
+    }
+
+    public void Dispose() => Live.TicketChanged -= OnTicketChanged;
 
     private static string StatusBadge(TicketStatus s) => s switch
     {

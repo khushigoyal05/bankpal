@@ -3,7 +3,7 @@ using BankPal.Models;
 
 namespace BankPal.Services;
 
-public class NotificationService(ApplicationDbContext db)
+public class NotificationService(ApplicationDbContext db, LiveUpdates live)
 {
     public async Task NotifyAsync(string userId, string title, string message)
     {
@@ -14,5 +14,6 @@ public class NotificationService(ApplicationDbContext db)
             Message = message
         });
         await db.SaveChangesAsync();
+        live.PublishNotificationsChanged(userId);
     }
 }

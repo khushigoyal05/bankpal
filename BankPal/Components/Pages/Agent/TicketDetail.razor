@@ -9,6 +9,9 @@
 @inject AuthenticationStateProvider AuthState
 @inject IAiAssistant AiAssistant
 @inject NotificationService NotificationSvc
+@inject LiveUpdates Live
+@inject IServiceScopeFactory ScopeFactory
+@implements IDisposable
 
 <PageTitle>Ticket - BankPal</PageTitle>
 
@@ -46,7 +49,7 @@
                 </div>
             </div>
             <div class="card-body conversation">
-                @foreach (var msg in ticket.Messages.OrderBy(m => m.SentAt))
+                @foreach (var msg in messages)
                 {
                     var fromAgent = msg.SenderId != ticket.UserId;
                     <div class="bubble-row @(fromAgent ? "me" : "them")">
@@ -135,6 +138,7 @@
 @code {
     [Parameter] public int Id { get; set; }
     private SupportTicket? ticket;
+    private List<TicketMessage> messages = [];
     private AiInsight? insight;
     private List<string> nextBestActions = [];
     private string replyText = string.Empty;
@@ -155,6 +159,8 @@
         if (ticket != null)
         {
             newStatus = ticket.Status;
+            messages = ticket.Messages.OrderBy(m => m.SentAt).ToList();
+            Live.TicketChanged += OnTicketChanged;
             customerName = (await Db.Users.FirstOrDefaultAsync(u => u.Id == ticket.UserId))?.FullName;
             insight = ticket.AiInsight;
             if (insight is { Sentiment: "unknown" })
@@ -178,7 +184,7 @@
 
         try
         {
-            var msgs = ticket.Messages.OrderBy(m => m.SentAt).Select(m => new TicketMessageDto(
+            var msgs = messages.Select(m => new TicketMessageDto(
                 m.SenderId == ticket.UserId ? "Customer" : "Agent",
                 m.Content,
                 m.SentAt));
@@ -242,8 +248,9 @@
             }
         }
         await Db.SaveChangesAsync();
-        ticket.Messages.Add(msg);
+        messages.Add(msg);
         replyText = string.Empty;
+        Live.PublishTicketChanged(Id);
 
         await NotificationSvc.NotifyAsync(ticket.UserId,
             "New reply on your support ticket",
@@ -256,11 +263,43 @@
         ticket.Status = newStatus;
         ticket.UpdatedAt = DateTime.UtcNow;
         await Db.SaveChangesAsync();
+        Live.PublishTicketChanged(Id);
 
         await NotificationSvc.NotifyAsync(ticket.UserId,
             $"Ticket {newStatus.ToString().Humanize().ToLowerInvariant()}",
             $"Your support ticket \"{ticket.Subject}\" is now {newStatus.ToString().Humanize().ToLowerInvariant()}.");
     }
+
+    private async Task OnTicketChanged(int ticketId)
+    {
+        if (ticketId != Id || ticket == null) return;
+        await InvokeAsync(async () =>
+        {
+            await ReloadFromDatabaseAsync();
+            StateHasChanged();
+        });
+    }
+
+    /// <summary>Reads the latest messages and status with a fresh DbContext, so it never overlaps the page's own context.</summary>
+    private async Task ReloadFromDatabaseAsync()
+    {
+        using var scope = ScopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        messages = await db.TicketMessages.AsNoTracking()
+            .Where(m => m.TicketId == Id).OrderBy(m => m.SentAt).ToListAsync();
+        var latest = await db.SupportTickets.AsNoTracking()
+            .Where(t => t.Id == Id).Select(t => new { t.Status, t.AssignedAgentId }).FirstOrDefaultAsync();
+        if (latest != null && ticket != null)
+        {
+            var previousStatus = ticket.Status;
+            ticket.Status = latest.Status;
+            ticket.AssignedAgentId = latest.AssignedAgentId;
+            // Keep the agent's unsaved dropdown choice unless it matched the old status.
+            if (newStatus == previousStatus) newStatus = latest.Status;
+        }
+    }
+
+    public void Dispose() => Live.TicketChanged -= OnTicketChanged;
 
     private void ParseNextBestActions()
     {

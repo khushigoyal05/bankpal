@@ -6,6 +6,9 @@
 @using BankPal.Models
 @inject ApplicationDbContext Db
 @inject AuthenticationStateProvider AuthState
+@inject LiveUpdates Live
+@inject IServiceScopeFactory ScopeFactory
+@implements IDisposable
 
 <PageTitle>Notifications - BankPal</PageTitle>
 
@@ -45,20 +48,46 @@ else
 @code {
     private List<Notification> notifications = [];
     private HashSet<int> unreadIds = [];
+    private string userId = string.Empty;
 
     protected override async Task OnInitializedAsync()
     {
         var auth = await AuthState.GetAuthenticationStateAsync();
-        var userId = auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? string.Empty;
-        notifications = await Db.Notifications
-            .OwnedBy(userId!)
+        userId = auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? string.Empty;
+        await LoadAndMarkReadAsync();
+        Live.NotificationsChanged += OnNotificationsChanged;
+    }
+
+    private async Task OnNotificationsChanged(string changedUserId)
+    {
+        if (changedUserId != userId) return;
+        await InvokeAsync(async () =>
+        {
+            await LoadAndMarkReadAsync();
+            StateHasChanged();
+        });
+    }
+
+    /// <summary>
+    /// Loads the list with a fresh DbContext. Unread items stay highlighted for this visit and are
+    /// marked read; the navbar badge is told to refresh only when something was actually marked.
+    /// </summary>
+    private async Task LoadAndMarkReadAsync()
+    {
+        using var scope = ScopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        notifications = await db.Notifications
+            .OwnedBy(userId)
             .OrderByDescending(n => n.CreatedAt)
             .ToListAsync();
 
-        // Remember which were unread so they stay highlighted on this visit, then mark them read.
-        unreadIds = notifications.Where(n => !n.IsRead).Select(n => n.Id).ToHashSet();
-        foreach (var n in notifications.Where(n => !n.IsRead))
-            n.IsRead = true;
-        await Db.SaveChangesAsync();
+        var newlyRead = notifications.Where(n => !n.IsRead).ToList();
+        unreadIds.UnionWith(newlyRead.Select(n => n.Id));
+        if (newlyRead.Count == 0) return;
+        foreach (var n in newlyRead) n.IsRead = true;
+        await db.SaveChangesAsync();
+        Live.PublishNotificationsChanged(userId);
     }
+
+    public void Dispose() => Live.NotificationsChanged -= OnNotificationsChanged;
 }

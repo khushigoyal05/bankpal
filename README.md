@@ -42,8 +42,8 @@ A full-stack banking web application built with **ASP.NET Core 10 + Blazor**, fe
 - **Product Applications** — Apply for Savings Accounts, Personal Loans, and Credit Cards
 - **KYC Document Upload** — Upload identification documents (PDF, JPG, PNG)
 - **Application Status Tracking** — Status stepper: Submitted → Under Review → KYC Verified → Approved/Rejected
-- **In-App Notifications** — An in-app notification is created on every status change and KYC review
-- **Support Tickets** — Raise support requests and exchange messages with an agent (refresh the page to see new replies)
+- **In-App Notifications** — An in-app notification is created on every status change, KYC review and agent reply; an unread count in the navigation updates live
+- **Support Tickets** — Raise support requests and chat with an agent; new replies and status changes appear without reloading the page
 
 ### Part B — AI-Powered Agent Assistant
 - **Ticket Summarization** — One-click AI analysis of support ticket conversations
@@ -233,7 +233,7 @@ The `IFileStore` and `IAiAssistant` interfaces mean the cloud provider is swappa
 
 ## Known Limitations
 
-- Pages do not auto-refresh; reload to see new ticket replies or notifications.
+- Live updates cover an open ticket conversation, the notifications page and the unread count. The ticket queue and application lists still need a reload. Live updates are in-process, so a scaled-out deployment would need a backplane such as Azure SignalR Service.
 - Registration does not require email confirmation, and no emails are sent (demo scope).
 - The AI assistant depends on a free-tier API that can be rate-limited; see the reliability note above.
 - SQLite on a single App Service instance is not suitable for scale-out.

@@ -1,5 +1,10 @@
 ﻿@implements IDisposable
 @inject NavigationManager NavigationManager
+@inject AuthenticationStateProvider AuthState
+@inject LiveUpdates Live
+@inject IServiceScopeFactory ScopeFactory
+@using Microsoft.EntityFrameworkCore
+@using BankPal.Data
 
 <header class="site-header">
     <div class="container site-header-inner">
@@ -14,7 +19,13 @@
                     <NavLink class="nav-link" href="customer/products">Products</NavLink>
                     <NavLink class="nav-link" href="customer/applications">Applications</NavLink>
                     <NavLink class="nav-link" href="customer/tickets">Support</NavLink>
-                    <NavLink class="nav-link" href="customer/notifications">Notifications</NavLink>
+                    <NavLink class="nav-link" href="customer/notifications">
+                        Notifications
+                        @if (unreadCount > 0)
+                        {
+                            <span class="nav-count" aria-label="@unreadCount unread">@(unreadCount > 9 ? "9+" : unreadCount.ToString())</span>
+                        }
+                    </NavLink>
                     <NavLink class="nav-link" href="customer/profile">Profile</NavLink>
                 </AuthorizeView>
 
@@ -59,11 +70,39 @@
 
 @code {
     private string? currentUrl;
+    private string? userId;
+    private int unreadCount;
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
         currentUrl = NavigationManager.ToBaseRelativePath(NavigationManager.Uri);
         NavigationManager.LocationChanged += OnLocationChanged;
+
+        var user = (await AuthState.GetAuthenticationStateAsync()).User;
+        if (user.IsInRole("Customer"))
+        {
+            userId = user.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            await LoadUnreadCountAsync();
+            Live.NotificationsChanged += OnNotificationsChanged;
+        }
+    }
+
+    private async Task LoadUnreadCountAsync()
+    {
+        if (string.IsNullOrEmpty(userId)) return;
+        using var scope = ScopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        unreadCount = await db.Notifications.OwnedBy(userId).CountAsync(n => !n.IsRead);
+    }
+
+    private async Task OnNotificationsChanged(string changedUserId)
+    {
+        if (changedUserId != userId) return;
+        await InvokeAsync(async () =>
+        {
+            await LoadUnreadCountAsync();
+            StateHasChanged();
+        });
     }
 
     private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
@@ -78,5 +117,6 @@
     public void Dispose()
     {
         NavigationManager.LocationChanged -= OnLocationChanged;
+        Live.NotificationsChanged -= OnNotificationsChanged;
     }
 }

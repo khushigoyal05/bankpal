@@ -70,6 +70,7 @@ builder.Services.ConfigureApplicationCookie(options =>
 builder.Services.AddSingleton<IEmailSender<ApplicationUser>, IdentityNoOpEmailSender>();
 
 // App services
+builder.Services.AddSingleton<LiveUpdates>();
 builder.Services.AddScoped<NotificationService>();
 builder.Services.AddScoped<IAiAssistant, LlmAiAssistant>();
 
