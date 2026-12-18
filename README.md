@@ -1,4 +1,4 @@
-# BankPal — Secure Banking Web Application
+# BankPal — Banking Web Application
 
 A full-stack banking web application built with **ASP.NET Core 10 + Blazor**, featuring customer-facing banking workflows and an **AI-powered support agent assistant**.
 
@@ -15,7 +15,7 @@ A full-stack banking web application built with **ASP.NET Core 10 + Blazor**, fe
 ### Part A — Customer facing Web Application
 - **Register & Profile** — Create an account and complete your banking profile
 - **Product Applications** — Apply for Savings Accounts, Personal Loans, and Credit Cards
-- **KYC Document Upload** — Securely upload identification documents (PDF, JPG, PNG)
+- **KYC Document Upload** — Upload identification documents (PDF, JPG, PNG)
 - **Application Status Tracking** — Real-time status: Submitted → Under Review → KYC Verified → Approved/Rejected
 - **In-App Notifications** — Get notified on every status change
 - **Support Tickets** — Raise and track support requests with live messaging
@@ -25,7 +25,6 @@ A full-stack banking web application built with **ASP.NET Core 10 + Blazor**, fe
 - **Sentiment Detection** — Positive / Negative / Neutral / Frustrated classification
 - **Suggested Reply Generation** — Agent reviews and edits before sending
 - **Next-Best Actions** — Context-aware recommended actions for the agent
-- **PII Masking** — All customer data is masked before being sent to the AI model
 
 #### Example output
 
@@ -56,7 +55,7 @@ The agent opens a ticket and clicks **Analyse** (or **Regenerate**). The panel o
 | Backend | ASP.NET Core 10, Blazor Web App (Server interactivity) |
 | Auth | ASP.NET Core Identity with roles: Customer, Agent, Admin |
 | Database | SQLite via EF Core (`/home/data/app.db` on App Service, which persists across restarts). Swap to Azure SQL by changing the provider in `Program.cs` |
-| File Storage | Private local folder by default (`/home/uploads` on App Service); Azure Blob Storage when a connection string is configured. Both sit behind the `IFileStore` interface |
+| File Storage | Local folder by default (`/home/uploads` on App Service); Azure Blob Storage when a connection string is configured. Both sit behind the `IFileStore` interface |
 | AI | Any OpenAI-compatible chat API, configured via `Ai:*` settings (currently Google Gemini, free tier) |
 | Hosting | Azure App Service (Basic B1, Linux, Always On) |
 | CI/CD | GitHub Actions → Azure Web App Deploy |
@@ -72,13 +71,13 @@ flowchart TB
     subgraph Azure App Service - Linux B1
         APP[Blazor Web App<br/>Customer, Agent and Admin pages]
         APP --> ID[ASP.NET Core Identity<br/>roles + cookie sessions]
-        APP --> SVC[Services<br/>IFileStore, IAiAssistant, Notifications, Audit]
+        APP --> SVC[Services<br/>IFileStore, IAiAssistant, Notifications]
         SVC --> DB[(SQLite<br/>/home/data/app.db)]
-        SVC --> FS[Private file store<br/>/home/uploads]
+        SVC --> FS[File store<br/>/home/uploads]
     end
 
     SVC -.->|optional, if configured| BLOB[(Azure Blob Storage)]
-    SVC -->|PII-masked ticket text| AI[OpenAI-compatible LLM API<br/>Gemini free tier]
+    SVC -->|ticket text| AI[OpenAI-compatible LLM API<br/>Gemini free tier]
     GH[GitHub Actions<br/>build, test, publish] -->|publish profile deploy| APP
 ```
 
@@ -140,7 +139,7 @@ The seed data also creates three products, one customer profile with an applicat
    - `Ai__BaseUrl` = your provider's chat/completions URL (OpenAI-compatible)
    - `Ai__ApiKey` = your key
    - `Ai__Model` = the model id for that provider
-   - *(optional)* `AzureBlobStorage__ConnectionString` and `AzureBlobStorage__ContainerName` = `kyc-documents`. If these are not set, KYC files are stored privately under `/home/uploads`
+   - *(optional)* `AzureBlobStorage__ConnectionString` and `AzureBlobStorage__ContainerName` = `kyc-documents`. If these are not set, KYC files are stored under `/home/uploads`
 3. Download the publish profile from App Service → Deployment Center
 4. In GitHub → Settings → Secrets, add:
    - `AZURE_WEBAPP_NAME` = your app name
@@ -153,31 +152,12 @@ Every push to `main` triggers GitHub Actions:
 
 ---
 
-## Security Design
-
-| Concern | Approach |
-|---|---|
-| Authentication | ASP.NET Core Identity with salted PBKDF2 password hashing; password policy (8+ chars, digit, symbol, uppercase); lockout after 5 failed attempts |
-| Sessions | HttpOnly, Secure, SameSite=Lax cookie with a 30-minute sliding expiry; role changes take effect on the next request |
-| Authorization | Role-based (`[Authorize(Roles = "...")]`) on every page; signed-in users without the role see an "Access denied" panel. Admins cannot remove their own or the last Admin role |
-| Data isolation | Every query filters by authenticated `userId` |
-| File uploads | Extension + content-type + magic byte validation; max 5MB |
-| File access | Stored outside `wwwroot`, never served statically; downloaded only through an authorised endpoint (owner or Admin) that audit-logs the access |
-| PII masking | Email, phone, PAN, Aadhaar masked before sending to AI |
-| Audit log | KYC uploads, KYC downloads and application status changes are written to the `AuditLog` table |
-| Secrets | App Service Application Settings in prod; `dotnet user-secrets` locally. No keys are committed |
-| HTTPS | Enforced via `app.UseHttpsRedirection()` |
-| Anti-forgery | Blazor server enforces CSRF protection built-in |
-| SQL injection | EF Core parameterized queries throughout |
-
----
-
 ## How This Maps to AWS
 
 | Azure | AWS Equivalent |
 |---|---|
 | App Service (B1) | Elastic Beanstalk (free tier) or ECS Fargate |
-| Azure Blob Storage | S3 (private bucket + pre-signed URLs instead of SAS) |
+| Azure Blob Storage | S3 (pre-signed URLs instead of SAS) |
 | Azure SQL | RDS (or Aurora Serverless v2) |
 | App Service App Settings | Elastic Beanstalk environment variables or Systems Manager Parameter Store |
 | GitHub Actions deploy | Same GitHub Actions with `aws-actions/configure-aws-credentials` + Beanstalk deploy action |
@@ -196,7 +176,7 @@ The `IFileStore` and `IAiAssistant` interfaces mean the cloud provider is swappa
 
 **Provider-agnostic AI on a free tier** — The assistant talks to any OpenAI-compatible endpoint, so the provider is a configuration change (OpenRouter, Groq and Gemini were all tried during development; Gemini worked best on the free tier). Successful analyses are persisted so the model is not called again for the same ticket unless the agent regenerates; failures are never persisted. Pre-generated sample insights on the seeded tickets cover the free tier's occasional rate limits.
 
-**Roles and access** — Customer, Agent and Admin are separate Identity roles. Customers only ever see their own records; Agents work the ticket queue and AI panel; Admins review applications and KYC and manage user roles.
+**Roles and access** — Customer, Agent and Admin are separate Identity roles. Customers work with their own records; Agents work the ticket queue and AI panel; Admins review applications and KYC and manage user roles.
 
 **Times** — Stored in UTC and shown in IST.
 
@@ -212,4 +192,4 @@ dotnet test
 
 Tests (18) cover:
 - Application status state machine (valid and invalid transitions, terminal states)
-- AI response parsing (JSON, markdown code fences, invalid output) and PII masking
+- AI response parsing (JSON, markdown code fences, invalid output)
