@@ -81,9 +81,9 @@ The agent opens a ticket and clicks **Analyse** (or **Regenerate**). The panel o
 | Backend | ASP.NET Core 10, Blazor Web App (Server interactivity) |
 | Auth | ASP.NET Core Identity with roles: Customer, Agent, Admin |
 | Database | SQLite via EF Core (`/home/data/app.db` on App Service, which persists across restarts). Swap to Azure SQL by changing the provider in `Program.cs` |
-| File Storage | Local folder by default (`/home/uploads` on App Service); Azure Blob Storage when a connection string is configured. Both sit behind the `IFileStore` interface |
+| File Storage | Azure Blob Storage (private container `kyc-documents`) in production. Falls back to a local folder when no connection string is set, e.g. local development. Both sit behind the `IFileStore` interface |
 | AI | Any OpenAI-compatible chat API, configured via `Ai:*` settings (currently Google Gemini, free tier) |
-| Hosting | Azure App Service (Basic B1, Linux, Always On) |
+| Hosting | Azure App Service (Basic B1, Linux, Always On), with Application Insights enabled |
 | CI/CD | GitHub Actions → Azure Web App Deploy |
 
 ---
@@ -99,10 +99,9 @@ flowchart TB
         APP --> ID[ASP.NET Core Identity<br/>roles + cookie sessions]
         APP --> SVC[Services<br/>IFileStore, IAiAssistant, Notifications]
         SVC --> DB[(SQLite<br/>/home/data/app.db)]
-        SVC --> FS[File store<br/>/home/uploads]
     end
 
-    SVC -.->|optional, if configured| BLOB[(Azure Blob Storage)]
+    SVC -->|KYC files| BLOB[(Azure Blob Storage<br/>private container)]
     SVC -->|ticket text| AI[OpenAI-compatible LLM API<br/>Gemini free tier]
     GH[GitHub Actions<br/>build, test, publish] -->|publish profile deploy| APP
 ```
@@ -165,9 +164,9 @@ The seed data also creates three products, one customer profile with an applicat
    - `Ai__BaseUrl` = your provider's chat/completions URL (OpenAI-compatible)
    - `Ai__ApiKey` = your key
    - `Ai__Model` = the model id for that provider
-   - *(optional)* `AzureBlobStorage__ConnectionString` and `AzureBlobStorage__ContainerName` = `kyc-documents`. If these are not set, KYC files are stored under `/home/uploads`
-3. Download the publish profile from App Service → Deployment Center
-4. In GitHub → Settings → Secrets, add:
+3. Create a Storage account (Standard, LRS) and, in App Service → Configuration → **Connection strings**, add `BlobStorage` (type **Custom**) with its connection string. The private `kyc-documents` container is created on the first upload. If this is not set, KYC files are stored under `/home/uploads` instead
+4. Download the publish profile from App Service → Deployment Center
+5. In GitHub → Settings → Secrets, add:
    - `AZURE_WEBAPP_NAME` = your app name
    - `AZURE_PUBLISH_PROFILE` = paste the downloaded publish profile
 
@@ -189,7 +188,7 @@ This section lists only what the code does. It has not been through a penetratio
 | Role checks | Every customer, agent and admin page requires its role (`[Authorize(Roles = ...)]`). An admin cannot remove their own Admin role or the last Admin |
 | Data ownership | Customer pages load applications, tickets and notifications filtered by the signed-in user's id, so changing an id in the URL does not show another customer's record |
 | KYC uploads | Only PDF, JPG and PNG up to 5 MB. The file's first bytes are checked against its extension, and the stored file name is replaced with a generated one |
-| KYC downloads | Files are stored outside `wwwroot`, so they cannot be opened by URL. They are downloaded through one endpoint that allows only the owning customer or an admin |
+| KYC downloads | Files are kept in a private Blob container (or outside `wwwroot` locally), so they cannot be opened by URL. No direct storage links are issued; files are streamed through one endpoint that allows only the owning customer or an admin |
 | Audit log | KYC downloads, KYC verify/reject decisions and application status changes are recorded with the user and time |
 | AI and personal data | Emails, phone numbers, PAN, Aadhaar and account numbers are replaced with placeholders before ticket text is sent to the AI provider |
 | Transport and forms | HTTPS redirection with HSTS in production, and anti-forgery tokens on forms |
