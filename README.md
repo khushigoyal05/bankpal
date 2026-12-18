@@ -203,7 +203,7 @@ This section lists only what the code does. It has not been through a penetratio
 | Azure | AWS Equivalent |
 |---|---|
 | App Service (B1) | Elastic Beanstalk (free tier) or ECS Fargate |
-| Azure Blob Storage | S3 (pre-signed URLs instead of SAS) |
+| Azure Blob Storage | S3 (private bucket, accessed through the same download endpoint) |
 | Azure SQL | RDS (or Aurora Serverless v2) |
 | App Service App Settings | Elastic Beanstalk environment variables or Systems Manager Parameter Store |
 | GitHub Actions deploy | Same GitHub Actions with `aws-actions/configure-aws-credentials` + Beanstalk deploy action |
