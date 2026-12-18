@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 
 namespace BankPal.Services;
 
-public partial class OpenRouterAiAssistant(IConfiguration config, ILogger<OpenRouterAiAssistant> logger) : IAiAssistant
+public partial class LlmAiAssistant(IConfiguration config, ILogger<LlmAiAssistant> logger) : IAiAssistant
 {
     private const string SystemPrompt = """
         You are an AI assistant helping a bank support agent at BankPal.

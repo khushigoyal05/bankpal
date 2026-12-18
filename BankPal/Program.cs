@@ -71,7 +71,7 @@ builder.Services.AddSingleton<IEmailSender<ApplicationUser>, IdentityNoOpEmailSe
 
 // App services
 builder.Services.AddScoped<NotificationService>();
-builder.Services.AddScoped<IAiAssistant, OpenRouterAiAssistant>();
+builder.Services.AddScoped<IAiAssistant, LlmAiAssistant>();
 
 if (!string.IsNullOrWhiteSpace(builder.Configuration["AzureBlobStorage:ConnectionString"]))
     builder.Services.AddScoped<IFileStore, AzureBlobFileStore>();
@@ -81,7 +81,7 @@ else
 // Rate limiting
 builder.Services.AddMemoryCache();
 
-// HttpClient for OpenRouter
+// HttpClient for the AI provider
 builder.Services.AddHttpClient();
 
 var app = builder.Build();

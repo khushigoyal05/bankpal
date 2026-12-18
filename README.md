@@ -16,9 +16,9 @@ A full-stack banking web application built with **ASP.NET Core 10 + Blazor**, fe
 - **Register & Profile** — Create an account and complete your banking profile
 - **Product Applications** — Apply for Savings Accounts, Personal Loans, and Credit Cards
 - **KYC Document Upload** — Upload identification documents (PDF, JPG, PNG)
-- **Application Status Tracking** — Real-time status: Submitted → Under Review → KYC Verified → Approved/Rejected
-- **In-App Notifications** — Get notified on every status change
-- **Support Tickets** — Raise and track support requests with live messaging
+- **Application Status Tracking** — Status stepper: Submitted → Under Review → KYC Verified → Approved/Rejected
+- **In-App Notifications** — An in-app notification is created on every status change and KYC review
+- **Support Tickets** — Raise support requests and exchange messages with an agent (refresh the page to see new replies)
 
 ### Part B — AI-Powered Agent Assistant
 - **Ticket Summarization** — One-click AI analysis of support ticket conversations
@@ -115,7 +115,7 @@ dotnet user-secrets set "Ai:Model" "gemini-2.5-flash"
 dotnet run
 ```
 
-The app runs at the URL printed in the console. The SQLite database (`app.db`) is created and seeded automatically on first run. Without an AI key the app works normally and the AI panel shows a "No AI API key is configured" message (the seeded sample insights still display).
+The app runs at the URL printed in the console. The SQLite database (`app.db`) is created from the EF model and seeded automatically on first run (no migrations are used). Without an AI key the app works normally and the AI panel shows a "No AI API key is configured" message (the seeded sample insights still display).
 
 ### Demo Accounts (seeded automatically)
 
