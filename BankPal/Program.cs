@@ -74,10 +74,12 @@ builder.Services.AddSingleton<LiveUpdates>();
 builder.Services.AddScoped<NotificationService>();
 builder.Services.AddScoped<IAiAssistant, LlmAiAssistant>();
 
+// KYC files: Azure Blob Storage when a connection string is configured, otherwise a private local folder.
+builder.Services.AddScoped<LocalFileStore>();
 if (!string.IsNullOrWhiteSpace(builder.Configuration["AzureBlobStorage:ConnectionString"]))
     builder.Services.AddScoped<IFileStore, AzureBlobFileStore>();
 else
-    builder.Services.AddScoped<IFileStore, LocalFileStore>();
+    builder.Services.AddScoped<IFileStore>(sp => sp.GetRequiredService<LocalFileStore>());
 
 // Rate limiting
 builder.Services.AddMemoryCache();
