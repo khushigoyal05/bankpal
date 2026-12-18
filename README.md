@@ -10,6 +10,31 @@ A full-stack banking web application built with **ASP.NET Core 10 + Blazor**, fe
 
 ---
 
+## Assessment Requirements Coverage
+
+| Requirement | Where it is implemented |
+|---|---|
+| **A1. Register and create profiles** | `Account/Register` (name, email, password; assigned the Customer role); `/customer/profile` (mobile, PAN, date of birth, address, with validation) |
+| **A2. Apply for banking products** | `/customer/products` catalog, `/customer/apply/{id}` application form, `/customer/applications` list |
+| **A3. Upload KYC documents** | `/customer/applications/{id}`: upload PDF/JPG/PNG up to 5 MB per document type; admins download and verify or reject each file on the review page |
+| **A4. Track application status** | Status stepper on the application detail page: Submitted → Under review → KYC verified → Approved / Rejected |
+| **A5. Approval / rejection notifications** | `/customer/notifications`: a notification is created when an admin changes the status or reviews a KYC document |
+| **B1. Ticket summarization** | AI panel on `/agent/tickets/{id}` → **Analyse** |
+| **B2. Suggested response generation** | Same panel: suggested reply with **Use as reply**; the agent edits before sending |
+| **B3. Sentiment analysis** | Same panel: Positive / Negative / Neutral / Frustrated badge |
+| **B4. Next-best actions** | Same panel: list of recommended actions for the agent |
+| **Tech stack: .NET + Azure** | ASP.NET Core 10 Blazor app on Azure App Service, deployed by GitHub Actions |
+
+### Roles and where to find things
+
+| Role | Main pages |
+|---|---|
+| Customer | Products, Applications, Support, Notifications, Profile |
+| Agent | Ticket queue and ticket detail with the AI panel |
+| Admin | Applications (review, KYC, decisions), Tickets, Users (role management) |
+
+---
+
 ## Features
 
 ### Part A — Customer facing Web Application
@@ -181,6 +206,17 @@ The `IFileStore` and `IAiAssistant` interfaces mean the cloud provider is swappa
 **Times** — Stored in UTC and shown in IST.
 
 **AI human-in-the-loop** — The agent sees the suggested reply but must actively click "Use as reply" and can edit it before sending. The AI never sends messages autonomously.
+
+---
+
+## Known Limitations
+
+- Pages do not auto-refresh; reload to see new ticket replies or notifications.
+- Registration does not require email confirmation, and no emails are sent (demo scope).
+- The AI assistant depends on a free-tier API that can be rate-limited; see the reliability note above.
+- SQLite on a single App Service instance is not suitable for scale-out.
+- Tests cover the status state machine and AI response parsing only; there are no UI or integration tests.
+- This is a demonstration application. Do not enter real personal or financial information.
 
 ---
 
