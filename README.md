@@ -50,6 +50,7 @@ A full-stack banking web application built with **ASP.NET Core 10 + Blazor**, fe
 - **Sentiment Detection** — Positive / Negative / Neutral / Frustrated classification
 - **Suggested Reply Generation** — Agent reviews and edits before sending
 - **Next-Best Actions** — Context-aware recommended actions for the agent
+- **Personal data masking** — Emails, phone numbers, PAN, Aadhaar and account numbers are masked before ticket text is sent to the AI
 
 #### Example output
 
@@ -177,6 +178,27 @@ Every push to `main` triggers GitHub Actions:
 
 ---
 
+## Security Measures Implemented
+
+This section lists only what the code does. It has not been through a penetration test or a formal security review.
+
+| Area | What is implemented |
+|---|---|
+| Sign-in | ASP.NET Core Identity (hashed passwords). Password rule: at least 8 characters with an uppercase letter, a digit and a symbol. The account locks for 5 minutes after 5 failed sign-ins |
+| Session | Cookie is HttpOnly, sent over HTTPS only, SameSite=Lax, and expires after 30 minutes of inactivity. Role changes apply on the user's next request |
+| Role checks | Every customer, agent and admin page requires its role (`[Authorize(Roles = ...)]`). An admin cannot remove their own Admin role or the last Admin |
+| Data ownership | Customer pages load applications, tickets and notifications filtered by the signed-in user's id, so changing an id in the URL does not show another customer's record |
+| KYC uploads | Only PDF, JPG and PNG up to 5 MB. The file's first bytes are checked against its extension, and the stored file name is replaced with a generated one |
+| KYC downloads | Files are stored outside `wwwroot`, so they cannot be opened by URL. They are downloaded through one endpoint that allows only the owning customer or an admin |
+| Audit log | KYC downloads, KYC verify/reject decisions and application status changes are recorded with the user and time |
+| AI and personal data | Emails, phone numbers, PAN, Aadhaar and account numbers are replaced with placeholders before ticket text is sent to the AI provider |
+| Transport and forms | HTTPS redirection with HSTS in production, and anti-forgery tokens on forms |
+| Secrets | API keys come from App Service settings or `dotnet user-secrets`; none are in the repository |
+
+**Not implemented:** email confirmation, password reset by email, two-factor sign-in enforcement, rate limiting, file virus scanning, encryption of files at rest beyond the platform default, and automated security tests. The demo accounts use public passwords.
+
+---
+
 ## How This Maps to AWS
 
 | Azure | AWS Equivalent |
@@ -201,7 +223,7 @@ The `IFileStore` and `IAiAssistant` interfaces mean the cloud provider is swappa
 
 **Provider-agnostic AI on a free tier** — The assistant talks to any OpenAI-compatible endpoint, so the provider is a configuration change (OpenRouter, Groq and Gemini were all tried during development; Gemini worked best on the free tier). Successful analyses are persisted so the model is not called again for the same ticket unless the agent regenerates; failures are never persisted. Pre-generated sample insights on the seeded tickets cover the free tier's occasional rate limits.
 
-**Roles and access** — Customer, Agent and Admin are separate Identity roles. Customers work with their own records; Agents work the ticket queue and AI panel; Admins review applications and KYC and manage user roles.
+**Roles and access** — Customer, Agent and Admin are separate Identity roles. Customers see only their own records; Agents work the ticket queue and AI panel; Admins review applications and KYC and manage user roles.
 
 **Times** — Stored in UTC and shown in IST.
 
